@@ -33,6 +33,8 @@
             ];
           };
           runner = config.config.microvm.runner.qemu;
+          # The 9p project share is read/write on research, read-only on reverse.
+          hostSharedReadOnly = if name == "run-reverse" then "true" else "false";
           run = pkgs.writeShellApplication {
             inherit name;
             runtimeInputs = [
@@ -52,6 +54,64 @@
               OVERLAY_IMG="$RUN_ROOT/overlay.img"
               QMP_SOCK="$RUN_ROOT/qmp.sock"
               VM_PID=""
+
+              # Optional resource overrides: --cpu=N and --ram=N (MB, or Ng).
+              # When omitted, fall back to the defaults baked into the image
+              # (4 CPUs / 8192 MB RAM). Flags are consumed and removed from
+              # the command forwarded to the guest.
+              CPU_SPEC=""
+              RAM_SPEC=""
+              REST=()
+              while [ "$#" -gt 0 ]; do
+                case "$1" in
+                  --cpu=*)
+                    CPU_SPEC="''${1#--cpu=}"; shift ;;
+                  --ram=*)
+                    RAM_SPEC="''${1#--ram=}"; shift ;;
+                  --cpu)
+                    if [ "$#" -lt 2 ]; then echo "[coruscant] --cpu missing value" >&2; exit 1; fi
+                    CPU_SPEC="$2"; shift 2 ;;
+                  --ram)
+                    if [ "$#" -lt 2 ]; then echo "[coruscant] --ram missing value" >&2; exit 1; fi
+                    RAM_SPEC="$2"; shift 2 ;;
+                  *)
+                    REST+=("$1"); shift ;;
+                esac
+              done
+              set -- "''${REST[@]}"
+
+              CPU_N=4
+              RAM_MB=8192
+              if [ -n "$CPU_SPEC" ]; then
+                if ! [[ "$CPU_SPEC" =~ ^[0-9]+$ ]]; then
+                  echo "[coruscant] Invalid --cpu: '$CPU_SPEC' (expect integer)" >&2
+                  exit 1
+                fi
+                CPU_N=$((CPU_SPEC))
+                if [ "$CPU_N" -lt 1 ] || [ "$CPU_N" -gt 64 ]; then
+                  echo "[coruscant] --cpu out of range [1,64]: $CPU_N" >&2
+                  exit 1
+                fi
+              fi
+              if [ -n "$RAM_SPEC" ]; then
+                RAW="$RAM_SPEC"
+                case "$RAW" in
+                  *[gG]) RAW="''${RAW%[gG]}"; RAW=$((RAW * 1024)) ;;
+                  *[mM]) RAW="''${RAW%[mM]}" ;;
+                esac
+                if ! [[ "$RAW" =~ ^[0-9]+$ ]]; then
+                  echo "[coruscant] Invalid --ram: '$RAM_SPEC' (expect MB or Ng)" >&2
+                  exit 1
+                fi
+                RAM_MB=$((RAW))
+                if [ "$RAM_MB" -lt 512 ]; then
+                  echo "[coruscant] --ram too low (min 512 MB): $RAM_MB" >&2
+                  exit 1
+                fi
+                if [ "$RAM_MB" -lt 4096 ]; then
+                  echo "[coruscant] WARNING: --ram=$RAM_MB MB is below the ~4 GB this guest needs to boot reliably (docker/herdr/nodejs/opencode + erofs store). Expect OOM or boot/store failures." >&2
+                fi
+              fi
 
               # Fresh writable-store overlay for this instance
               touch "$OVERLAY_IMG"
@@ -114,11 +174,19 @@
                 "id=vd0,format=raw,file=''${OVERLAY_IMG},if=none,aio=io_uring,discard=unmap,read-only=off" \
                 "-qmp" \
                 "unix:''${QMP_SOCK},server,nowait" \
+                "-fsdev" \
+                "local,id=fs1,path=.,security_model=none,readonly=${hostSharedReadOnly}" \
+                "-device" \
+                "virtio-9p-device,fsdev=fs1,mount_tag=host-shared" \
+                "-m" \
+                "''${RAM_MB}M" \
+                "-smp" \
+                "''${CPU_N}" \
                 > "$ARGS_FILE"
               export CORUSCANT_EXTRA_ARGS_FILE="$ARGS_FILE"
               LOG="$RUN_ROOT/boot.log"
 
-              echo "[coruscant] Starting VM headless (SSH port $SSH_PORT, boot logs: $LOG)" >&2
+              echo "[coruscant] Starting VM headless (SSH port $SSH_PORT, ''${CPU_N} CPU / ''${RAM_MB} MB RAM, boot logs: $LOG)" >&2
               "$RUNNER" </dev/null >"$LOG" 2>&1 &
               VM_PID=$!
 

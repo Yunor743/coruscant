@@ -36,6 +36,22 @@ shuts down automatically when the command finishes and the command's exit code i
 nix run .#research -- opencode run "inspect this codebase"
 nix run .#research -- uname -a
 nix run .#research -- ls /shared
+❯ nix run /home/talion/Desktop/coruscant/coruscant#research -- --cpu=2 --ram=4096 opencode run "how much RAM and CPU this machine have ?"
+
+```
+
+The command runs in `/shared` (the directory `nix run` was launched from, shared via 9p) with `opencode` and other home packages on `PATH`. No extra arguments keeps the interactive session mode.
+
+#### Resource overrides
+
+Tune the per-run VM resources with `--cpu=N` and `--ram=N` (MB, or `Ng`); these flags are removed from the command before it is forwarded to the guest. Defaults are 4 CPUs / 8192 MB RAM.
+
+> This guest needs **~4 GB RAM minimum** to boot reliably (docker/herdr/nodejs/opencode + erofs store); values below that (e.g. `--ram=1024`) typically OOM-kill opencode or fail to mount the store. A warning is printed when `--ram < 4096`.
+
+```bash
+nix run .#reverse -- --cpu=8 --ram=16g opencode run "analyse binary"
+nix run .#research -- --cpu=2 --ram=2048 ls /shared
+nix run .#research -- --cpu=2 --ram=4096 opencode run "how much RAM and CPU this machine have ?"
 ```
 
 ---
