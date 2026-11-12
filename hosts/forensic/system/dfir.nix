@@ -54,6 +54,10 @@
       exec docker run --rm -p 8000:8000 -v mobsf_data:/home/mobsf/MobSF opensecurity/mobsf:latest "$@"
     '';
   };
+  # Custom derivations: release binaries + EZ Tools (p1), python/GitHub tools (p2)
+  p1 = pkgs.callPackage ../dfir/p1/default.nix { };
+  p2 = pkgs.callPackage ../dfir/p2/default.nix { };
+
   # Only the dissect-* python packages that exist in nixpkgs python312Packages.
   dissectEnv = pkgs.python312.withPackages (ps: with ps; [
     dissect-target
@@ -104,6 +108,10 @@
   };
 
 in {
+  # The typst report template, referenced by the guest AGENTS.md and the
+  # dfir-report skill, is installed system-wide at /etc/dfir/.
+  environment.etc."dfir/report-template.typ".source = ../share/dfir/report-template.typ;
+
   environment.systemPackages =
     (with pkgs; [
       # --- disk & filesystem
@@ -152,5 +160,22 @@ in {
       dissectEnv
       sigmaCli
       mobsf
+      p1.hayabusa
+      p1.kunai
+      p1.eztools
+      p1.yara-forge-rules
+      p1.sigma-rules
+      p2.plaso
+      p2.zircolite
+      p2.logstotal
+      p2.splunk4dfir
+      p2.rea
+      p2.analyzemft
+      p2.ileapp
+      p2.aleapp
+      p2.rleapp
+      p2.adtimeline
+      p2.peepdf
+      p2.pdfid
     ];
 }

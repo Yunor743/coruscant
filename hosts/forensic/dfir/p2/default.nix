@@ -12,6 +12,7 @@
   aleapp = pkgs.callPackage ./aleapp.nix { };
   rleapp = pkgs.callPackage ./rleapp.nix { };
   adtimeline = pkgs.callPackage ./adtimeline.nix { };
-  peepdf = pkgs.callPackage ./peepdf.nix { };
+  # future>=1.0 refuses python3.14; peepdf builds fine on python3.12
+  peepdf = pkgs.callPackage ./peepdf.nix { python3Packages = pkgs.python312Packages; };
   pdfid = pkgs.callPackage ./pdfid.nix { };
 }

@@ -22,7 +22,10 @@ let
 
     build-system = with pythonPackages; [ setuptools ];
 
-    dependencies = with pythonPackages; [ cryptography ];
+    dependencies = with pythonPackages; [
+      biplist
+      cryptography
+    ];
 
     meta = {
       description = "Deserialize ITNS 5 format property lists used by iOS artifacts";
@@ -52,6 +55,7 @@ let
     ps: with ps; [
       tkinter
       pycryptodome
+      protobuf
       cryptography
       pillow
       pyasn1

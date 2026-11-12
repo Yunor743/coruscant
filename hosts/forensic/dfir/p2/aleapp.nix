@@ -11,6 +11,7 @@ let
     ps: with ps; [
       tkinter
       pycryptodome
+      protobuf
       pillow
       pytz
       simplekml

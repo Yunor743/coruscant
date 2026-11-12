@@ -1202,6 +1202,7 @@ python3Packages.buildPythonApplication rec {
     certifi
     defusedxml
     lz4
+    opensearch-py
     pefile
     psutil
     pyparsing
@@ -1212,6 +1213,7 @@ python3Packages.buildPythonApplication rec {
     requests
     xattr
     yara-python
+    zstd
   ] ++ [
     acstore
     artifacts

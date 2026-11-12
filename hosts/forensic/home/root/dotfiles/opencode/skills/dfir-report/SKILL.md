@@ -9,7 +9,7 @@ description: Producing the final typst report for the case. Use at the end of th
 
 ```bash
 mkdir -p /shared/report
-cp /opt/dfir/report-template.typ /shared/report/report.typ
+cp /etc/dfir/report-template.typ /shared/report/report.typ
 ```
 
 The template is plain typst, no external packages: title page, case metadata, table of contents, section scaffolding. Do not restructure it, fill it.

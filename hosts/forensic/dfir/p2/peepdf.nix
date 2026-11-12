@@ -1,22 +1,53 @@
 {
   lib,
+  fetchPypi,
   python3Packages,
-  fetchFromGitHub,
 }:
 
+let
+  pythonaes = python3Packages.buildPythonPackage rec {
+    pname = "pythonaes";
+    version = "1.0";
+    pyproject = true;
+
+    src = fetchPypi {
+      inherit pname version;
+      hash = "sha256-cd0xwDUAuMugb4PxdgPcyh3RwTCPva73UvNT7Rqvn2c=";
+    };
+
+    build-system = [ python3Packages.setuptools ];
+
+    meta = {
+      description = "Pure-python AES implementation used by peepdf";
+      license = lib.licenses.mit;
+    };
+  };
+in
 python3Packages.buildPythonApplication rec {
   pname = "peepdf";
   version = "0.4.2";
   pyproject = true;
 
-  src = fetchFromGitHub {
-    owner = "jesparza";
-    repo = "peepdf";
-    rev = "c74dc65c0ac7e506bae4f2582a2435ec50741f40";
-    hash = "sha256-XBUKrec26eqs8TAaDSO++Pvi+byVpZ7StAXTU+rdJxc=";
+  src = fetchPypi {
+    inherit pname version;
+    hash = "sha256-fYZtAuzSIlwK9DODLvA0uq7YGf23X1nxOAdup1vadOk=";
   };
 
-  build-system = with python3Packages; [ setuptools ];
+  build-system = [ python3Packages.setuptools ];
+
+  dependencies = with python3Packages; [
+    pythonaes
+    future
+    jsbeautifier
+    colorama
+    pillow
+  ];
+
+  pythonRelaxDeps = [
+    "jsbeautifier"
+    "colorama"
+    "Pillow"
+  ];
 
   meta = {
     description = "Powerful Python tool to analyze PDF documents";

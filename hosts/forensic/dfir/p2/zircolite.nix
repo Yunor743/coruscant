@@ -8,6 +8,27 @@
 }:
 
 let
+  # nixpkgs ships pyroaring 1.0.4; Zircolite 4.5.0 needs >= 1.1.0.
+  pyroaring-newer = python3Packages.buildPythonPackage rec {
+    pname = "pyroaring";
+    version = "1.2.0";
+    pyproject = true;
+
+    src = fetchPypi {
+      inherit pname version;
+      hash = "sha256-4zv4/I2KrXNz9iFHy12/rw/c8Zr4Bp0DTNjvT7QaeK8=";
+    };
+
+    build-system = with python3Packages; [ setuptools cython ];
+
+    doCheck = false;
+
+    meta = {
+      description = "Efficient and scalable roaring bitmap library";
+      license = lib.licenses.mit;
+    };
+  };
+
   pysigma-backend-sqlite2 = python3Packages.buildPythonPackage rec {
     pname = "pysigma-backend-sqlite";
     version = "2.1.1";
@@ -78,7 +99,7 @@ let
       py7zr
       ijson
       pyahocorasick
-      pyroaring
+      pyroaring-newer
       regex
       duckdb
     ]
@@ -117,12 +138,20 @@ let
       py7zr
       ijson
       pyahocorasick
-      pyroaring
+      pyroaring-newer
       regex
       duckdb
     ] ++ [
       pysigma-backend-sqlite2
+      pysigma-pipeline-sysmon
+      pysigma-pipeline-windows
       restrictedpython
+    ];
+
+    pythonRelaxDeps = [
+      "chardet"
+      "pysigma"
+      "duckdb"
     ];
 
     doCheck = false;

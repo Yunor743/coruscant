@@ -27,3 +27,36 @@ olevba	documents	olevba	olevba 2>&1 | head -1
 target-query	disk	target-query	target-query --version
 mobsf	mobile	mobsf	command -v mobsf
 typst	reporting	typst	typst --version
+amcacheparser	eztools	amcacheparser	amcacheparser --version 2>&1 | head -1
+appcompatcacheparser	eztools	appcompatcacheparser	appcompatcacheparser --version 2>&1 | head -1
+bstrings	eztools	bstrings	bstrings --version 2>&1 | head -1
+evtxecmd	eztools	evtxecmd	evtxecmd --version 2>&1 | head -1
+iisgeolocate	eztools	iisgeolocate	iisgeolocate --version 2>&1 | head -1
+jlecmd	eztools	jlecmd	jlecmd --version 2>&1 | head -1
+lecmd	eztools	lecmd	lecmd --version 2>&1 | head -1
+mftecmd	eztools	mftecmd	mftecmd --version 2>&1 | head -1
+pecmd	eztools	pecmd	pecmd --version 2>&1 | head -1
+rbcmd	eztools	rbcmd	rbcmd --version 2>&1 | head -1
+recentfilecacheparser	eztools	recentfilecacheparser	recentfilecacheparser --version 2>&1 | head -1
+recmd	eztools	recmd	recmd --version 2>&1 | head -1
+rla	eztools	rla	rla --version 2>&1 | head -1
+sbecmd	eztools	sbecmd	sbecmd --version 2>&1 | head -1
+srumecmd	eztools	srumecmd	srumecmd --version 2>&1 | head -1
+sumecmd	eztools	sumecmd	sumecmd --version 2>&1 | head -1
+vscmount	eztools	vscmount	vscmount --version 2>&1 | head -1
+wxtcmd	eztools	wxtcmd	wxtcmd --version 2>&1 | head -1
+hayabusa	logs	hayabusa	hayabusa help 2>&1 | head -1
+kunai	monitoring	kunai	kunai --version
+log2timeline	timeline	log2timeline	log2timeline --version
+psort	timeline	psort	psort --version
+zircolite	logs	zircolite	zircolite --help 2>&1 | head -1
+logstotal	logs	logstotal	logstotal --help 2>&1 | head -1
+splunk4dfir	logs	splunk4dfir	splunk4dfir --help 2>&1 | head -1
+rea	analysis	rea	rea --version 2>&1 | head -1
+analyzemft	mft	analyzemft	analyzemft --help 2>&1 | head -1
+ileapp	mobile	ileapp	ileapp -h 2>&1 | head -1
+aleapp	mobile	aleapp	aleapp -h 2>&1 | head -1
+rleapp	mobile	rleapp	rleapp -h 2>&1 | head -1
+adtimeline	timeline	adtimeline	adtimeline 2>&1 | head -1
+peepdf	documents	peepdf	peepdf --version 2>&1 | head -1
+pdfid	documents	pdfid	pdfid -h 2>&1 | head -1

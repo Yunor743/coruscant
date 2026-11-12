@@ -2,7 +2,7 @@
   lib,
   pkgs,
   fetchFromGitHub,
-  python3,
+  python313,
   makeWrapper,
 }:
 
@@ -25,9 +25,9 @@ pkgs.stdenv.mkDerivation {
     runHook preInstall
     mkdir -p $out/share/pdfid $out/bin
     install -m 0644 $src/pdfid.py $src/pdfid.ini $src/pdf-parser.py $out/share/pdfid/
-    makeWrapper ${python3}/bin/python3 $out/bin/pdfid \
+    makeWrapper ${python313}/bin/python3.13 $out/bin/pdfid \
       --add-flags "$out/share/pdfid/pdfid.py"
-    makeWrapper ${python3}/bin/python3 $out/bin/pdf-parser \
+    makeWrapper ${python313}/bin/python3.13 $out/bin/pdf-parser \
       --add-flags "$out/share/pdfid/pdf-parser.py"
     runHook postInstall
   '';

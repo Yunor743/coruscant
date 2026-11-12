@@ -52,7 +52,7 @@ Run commands from `/shared` or with absolute artifact paths. Log every command i
 
 ## Phase 7: Report (skill: dfir-report)
 
-- Copy `/opt/dfir/report-template.typ` to `/shared/report/`, fill every section, compile to `/shared/report/report.pdf`, verify the pdf exists with a page count above 0.
+- Copy `/etc/dfir/report-template.typ` to `/shared/report/`, fill every section, compile to `/shared/report/report.pdf`, verify the pdf exists with a page count above 0.
 - The report must answer the operator's original questions explicitly. If a question cannot be answered, say so and why.
 
 ## Working rules

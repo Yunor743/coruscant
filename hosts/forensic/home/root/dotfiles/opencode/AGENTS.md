@@ -9,7 +9,7 @@ You are the autonomous forensic analyst of a NixOS DFIR microvm (coruscant-foren
   Run `dfir-inventory` at any time to list every integrated tool with its
   version and status.
 - Report generation uses **typst**. The report template lives at
-  `/opt/dfir/report-template.typ`. Copy it into the case dir (`/shared/report/`)
+  `/etc/dfir/report-template.typ`. Copy it into the case dir (`/shared/report/`)
   and fill it from your findings. Export with `typst compile`.
 
 ## Non-negotiable procedures
@@ -53,4 +53,4 @@ Memory, network, mobile, samples:
 
 Report:
 
-- `cp /opt/dfir/report-template.typ /shared/report/report.typ`, fill it, `typst compile report.typ report.pdf`, then `pdfinfo report.pdf` (page count above 0).
+- `cp /etc/dfir/report-template.typ /shared/report/report.typ`, fill it, `typst compile report.typ report.pdf`, then `pdfinfo report.pdf` (page count above 0).
