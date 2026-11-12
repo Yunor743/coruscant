@@ -1,0 +1,9 @@
+# name	category	binary	version probe
+volatility3	memory	volatility3	volatility3 --version
+sleuthkit	disk	fls	fls -V
+mmls	disk	mmls	mmls -V
+yara	scanning	yara	yara --version
+exiftool	files	exiftool	exiftool -ver
+binwalk	files	binwalk	binwalk --help 2>&1 | head -1
+radare2	analysis	r2	r2 -v
+typst	reporting	typst	typst --version

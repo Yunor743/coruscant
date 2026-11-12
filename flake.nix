@@ -127,7 +127,11 @@
                     echo '{"execute":"input-send-event","arguments":{"events":[{"type":"key","data":{"down":true,"key":{"type":"qcode","data":"ctrl"}}}]}}'
                     echo '{"execute":"input-send-event","arguments":{"events":[{"type":"key","data":{"down":true,"key":{"type":"qcode","data":"alt"}}}]}}'
                     echo '{"execute":"input-send-event","arguments":{"events":[{"type":"key","data":{"down":true,"key":{"type":"qcode","data":"delete"}}}]}}'
-                    cat
+                    # Keep the QMP connection open briefly for the reply, then
+                    # exit: a bare `cat` here blocks on stdin forever when the
+                    # runner is not attached to a terminal (one-shot / CI),
+                    # hanging every run after "Shutting down the VM".
+                    sleep 2
                   ) | timeout 30 socat STDIO "UNIX:$QMP_SOCK,shut-none" >/dev/null 2>&1 || true
                   for _ in $(seq 1 20); do
                     kill -0 "$VM_PID" 2>/dev/null || break
@@ -268,6 +272,10 @@
       hosts = {
         reverse = mkHost "run-reverse" ./hosts/reverse;
         research = mkHost "run-research" ./hosts/research;
+        # forensic: DFIR analyst VM, project dir shared read-write (the
+        # autonomous analyst reads artifacts from and writes its typst
+        # report to /shared).
+        forensic = mkHost "run-forensic" ./hosts/forensic;
       };
     in {
       nixosConfigurations = builtins.mapAttrs (_: h: h.nixosConfiguration) hosts;

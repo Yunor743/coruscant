@@ -8,8 +8,11 @@ a "docker run"-style one-shot CLI.
 
 - NixOS flake (`flake.nix`) that builds one MicroVM (via `microvm.nix`) per host,
   each exposed as a `nix run` **app**.
-- Two hosts: `research` (`run-research`, project dir read/write) and `reverse`
-  (`run-reverse`, project dir read-only).
+- Three hosts: `research` (`run-research`, project dir read/write), `reverse`
+  (`run-reverse`, project dir read-only) and `forensic` (`run-forensic`, project
+  dir read/write) - the DFIR analyst VM with the full forensic toolset, an
+  exegol-style `history.d` command history, autonomous-analyst opencode skills
+  and a typst report workflow (inventory: `docs/DFIR-INTEGRATION.md`).
 - `nix run .#<host> [--flags] -- cmd...` boots the VM, runs `cmd` inside it, then
   auto-shuts it down and propagates the exit code. Without a command → interactive SSH session.
 - Everything instance-specific (SSH port, store overlay, QMP socket, 9p share,
@@ -118,6 +121,17 @@ Critical decisions baked into the image that you MUST understand before editing:
 - `hosts/<host>/home/root/...` = home-manager for root: `opencode` config
   (`dotfiles/opencode/opencode.jsonc`, default model `opencode/big-pickle`),
   `bash_profile` (cd /shared + herdr), packages (radare2, opencode, neovim, oh-my-opencode).
+- `hosts/forensic/` additionally has:
+  - `system/dfir.nix`: DFIR toolset wired into `environment.systemPackages`
+    (nixpkgs packages + custom derivations from `hosts/forensic/dfir/`).
+  - `home/root/dotfiles/history.d/`: exegol-style per-tool example command
+    files, seeded into root's bash history on interactive login.
+  - `home/root/dotfiles/opencode/skills/`: autonomous-analyst skills
+    (`dfir-workflow`, `findings-verification`, `dfir-report`, ...) and a
+    forensic-specific `AGENTS.md` (the autonomous analyst reads artifacts from
+    `/shared` and writes its typst report back to `/shared`).
+  - `dfir-inventory` (system package): prints the per-tool integration report
+    (tool / status / version / binary).
 
 ## Build / verify
 

@@ -3,6 +3,14 @@
 
 A framework providing sandboxed & autonomous AI Agents that collaborate with humans for augmented cybersecurity practitioner
 
+## Hosts
+
+| Host | App | Project dir (`/shared`) | Purpose |
+|---|---|---|---|
+| `research` | `nix run .#research` | read-write | Human-augmented analysis with an AI collaborator (herdr) |
+| `reverse` | `nix run .#reverse` | read-only | Autonomous code review / RE on the shared project |
+| `forensic` | `nix run .#forensic` | read-write | **DFIR workstation**: full forensic toolset (logs, memory, disk, timeline, network, mobile) + an autonomous analyst mode that reads the case artifacts from `/shared` and writes a typst investigation report back to `/shared` (see `docs/DFIR-INTEGRATION.md` for the tool inventory) |
+
 ## Features
 - Sandboxing using [microvm.nix](https://github.com/microvm-nix/microvm.nix)
 - Unrestricted & autonomous agents via [omo](https://github.com/code-yeongyu/oh-my-openagent)
@@ -14,6 +22,12 @@ A framework providing sandboxed & autonomous AI Agents that collaborate with hum
 
 ```bash
 nix run github:Yunor743/coruscant#reverse
+```
+
+For the DFIR variant:
+
+```bash
+nix run github:Yunor743/coruscant#forensic
 ```
 
 ### On others *nix distros

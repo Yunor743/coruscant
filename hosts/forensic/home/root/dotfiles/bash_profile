@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+cd /shared
+
+# Seed the DFIR command history once per VM boot: each file in
+# /root/.config/dfir-history.d holds example commands for one tool
+# (exegol history.d style). Skip lines already present in the history.
+HISTFILE=/root/.bash_history
+if [ -d /root/.config/dfir-history.d ] && [ -t 0 ]; then
+    touch "$HISTFILE"
+    for f in /root/.config/dfir-history.d/*; do
+        while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            grep -qxF -- "$line" "$HISTFILE" || printf '%s
+' "$line" >> "$HISTFILE"
+        done < "$f"
+    done
+fi
+
+SETUP_FILE="/tmp/stage-setup-done"
+
+if [[ ! -f "$SETUP_FILE" ]]; then
+    herdr integration install opencode
+    npx -y skills add ogulcancelik/herdr --skill herdr -y -g &&
+    touch $SETUP_FILE
+fi
+
+herdr
