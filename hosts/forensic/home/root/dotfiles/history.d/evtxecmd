@@ -1,0 +1,12 @@
+# Convert one evtx to csv/json with default maps
+evtxecmd -f /shared/artifacts/evtx/Security.evtx --csv /shared/analysis/evtxecmd/ --json /shared/analysis/evtxecmd/
+# Batch a directory with dedup and consolidated output
+evtxecmd -d /shared/artifacts/evtx --csv --dedup -f --out /shared/analysis/evtxecmd/
+# Use map files from a custom folder
+evtxecmd -d /shared/artifacts/evtx --csv --maps /opt/maps/
+# Only a time window for a fast pass
+evtxecmd -f /shared/artifacts/evtx/Security.evtx --sdts '2024-03-01 00:00:00.000' --edts '2024-03-02 00:00:00.000' --csv
+# Include base64 encoded fields decoded
+evtxecmd -f /shared/artifacts/evtx/Security.evtx --csv --debn
+# Per-computer consolidated output
+evtxecmd -d /shared/artifacts/evtx --csv --out /shared/analysis/evtxecmd/ --fc

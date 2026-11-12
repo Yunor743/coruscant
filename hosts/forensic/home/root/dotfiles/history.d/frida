@@ -1,0 +1,12 @@
+# List processes on a usb device
+frida-ps -U
+# Spawn a package with a hook script
+frida -U -f com.example.app -l /shared/analysis/frida/hook.js --no-pause
+# Trace all calls to crypto functions
+frida-trace -U -i 'CCCrypt*' -f com.example.app
+# Attach to a running process with an interactive REPL
+frida -U -n com.example.app
+# Trace java methods on android
+frida-trace -U -j 'com.example.*!*' com.example.app
+# List installed apps
+frida-ps -Ua

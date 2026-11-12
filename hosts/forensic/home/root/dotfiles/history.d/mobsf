@@ -1,0 +1,8 @@
+# Static analysis web ui (needs writable home)
+MOBSF_HOME=/shared/analysis/mobsf mobsf
+# Batch scan via mobsfscan (semgrep rules for android)
+mobsfscan /shared/analysis/jadx/app/ --json -o /shared/analysis/mobsf/scan.json
+# Show only critical findings
+mobsfscan /shared/analysis/jadx/app/ --severity CRITICAL
+# List available rule ids
+mobsfscan --list

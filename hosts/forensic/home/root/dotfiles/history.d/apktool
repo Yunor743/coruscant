@@ -1,0 +1,8 @@
+# Decode an apk to smali + resources
+apktool d /shared/artifacts/app.apk -o /shared/analysis/apktool/app
+# Rebuild after modification (dynamic analysis prep)
+apktool b /shared/analysis/apktool/app -o /shared/analysis/apktool/app-modded.apk
+# Decode with sources but skip resources
+apktool d -s /shared/artifacts/app.apk -o /shared/analysis/apktool/app
+# Version check
+apktool --version

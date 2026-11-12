@@ -29,3 +29,28 @@ You are the autonomous forensic analyst of a NixOS DFIR microvm (coruscant-foren
 
 When herdr is running (interactive analyst session), use it to share progress
 and ask the human analyst for elevated decisions.
+
+## Key commands
+
+Triage and logs:
+
+- `hayabusa -d <evtx-dir> -o <out-csv> -q` / `chainsaw hunt <evtx-dir> -s /opt/rules/sigma --csv -o <out>`: fast evtx sweeps.
+- `evtxecmd -d <evtx-dir> --csv --out <out>`: flattened evtx timeline.
+- `zircolite --evtx <dir> -o <out>`: sqlite-backed rule triage.
+
+Registry, filesystem, timeline:
+
+- `regripper -r <hive> -a`, `RECmd --bn /opt/eztools/BatchExamples/Kroll_Batch.reb -d <hives-dir> --csv <out>`.
+- `mftecmd -f <MFT> --csv <out> --body <body>` then `mactime -b <body> -d`.
+- `log2timeline <out.plaso> <artifact>` + `psort -o l2t_csv -w <timeline.csv> <out.plaso>`.
+
+Memory, network, mobile, samples:
+
+- `vol -f <mem.raw> windows.pslist|cmdline|malfind|netscan`.
+- `tshark -r <pcap> -q -z conv,ip`, `zeek -r <pcap> local.zeek`, `suricata -r <pcap> -l <out>`, `rita show-beacons <db>`.
+- `ileapp|aleapp|rleapp -t <backup> -o <out>`, `jadx -d <out> <app.apk>`, `mobsfscan <src> --json`.
+- `capa <sample> -v`, `olevba <doc>`, `binwalk -Me <image>`, `yara -r <rules> <dir>`.
+
+Report:
+
+- `cp /opt/dfir/report-template.typ /shared/report/report.typ`, fill it, `typst compile report.typ report.pdf`, then `pdfinfo report.pdf` (page count above 0).

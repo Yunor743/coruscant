@@ -1,0 +1,10 @@
+# Export the plaso timeline as csv
+psort -o l2t_csv -w /shared/analysis/plaso/timeline.csv /shared/analysis/plaso/evidence.plaso
+# Filter by date range
+psort -o l2t_csv -w /shared/analysis/plaso/march.csv --date-filter 'date,2024-03-01,2024-03-31' /shared/analysis/plaso/evidence.plaso
+# Apply tagging rules for triage
+psort --analysis tagging --tagging-file /opt/plaso/tags.yaml /shared/analysis/plaso/evidence.plaso
+# Event summary
+psort --analysis summary /shared/analysis/plaso/evidence.plaso
+# Json output for correlation tooling
+psort -o json -w /shared/analysis/plaso/events.json /shared/analysis/plaso/evidence.plaso

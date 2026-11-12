@@ -1,0 +1,10 @@
+# Run all plugins against the SYSTEM hive
+regripper -r /shared/artifacts/registry/SYSTEM -a
+# Run against NTUSER.DAT with all plugins
+regripper -r /shared/artifacts/registry/NTUSER.DAT -a
+# Only a specific plugin
+regripper -r /shared/artifacts/registry/SOFTWARE -p compname
+# List all available plugins
+regripper -l
+# Output to a report file
+regripper -r /shared/artifacts/registry/SYSTEM -a > /shared/analysis/regripper/system.txt

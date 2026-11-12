@@ -1,0 +1,12 @@
+# Hunt all evtx with sigma rules, output as CSV
+chainsaw hunt /shared/artifacts/evtx -s /opt/rules/sigma --mapping mappings/sigma-event-id.yml --csv -o /shared/analysis/chainsaw/
+# Hunt with built-in tau rules in json format
+chainsaw hunt /shared/artifacts/evtx -r tiktok -j -o /shared/analysis/chainsaw-tau.json
+# Search for a field value across evtx files
+chainsaw search /shared/artifacts/evtx -t 'event_id: 4624'
+# Search for a literal string
+chainsaw search /shared/artifacts/evtx 'mimikatz'
+# Dump everything to json lines for further processing
+chainsaw dump /shared/artifacts/evtx --jsonl > /shared/analysis/chainsaw/all.jsonl
+# Hunt a single file with a timestamp filter
+chainsaw hunt /shared/artifacts/evtx/Security.evtx -r tiktok --from '2024-01-01T00:00:00' -j

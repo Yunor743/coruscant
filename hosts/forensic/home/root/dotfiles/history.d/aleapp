@@ -1,0 +1,8 @@
+# Full android backup/fs tar parsing
+aleapp -t /shared/artifacts/android.tar -o /shared/analysis/aleapp/
+# Point at an extracted filesystem directory
+aleapp -i /shared/artifacts/android_fs/ -o /shared/analysis/aleapp/
+# Generate html report plus csvs
+aleapp -i /shared/artifacts/android_fs/ -o /shared/analysis/aleapp/ --artifacts all
+# Only run a subset of parsers
+aleapp -i /shared/artifacts/android_fs/ -o /shared/analysis/aleapp/ -w

@@ -1,0 +1,7 @@
+pdfinfo /shared/artifacts/document.pdf
+pdfinfo -f 1 -l 5 /shared/artifacts/document.pdf
+pdfinfo -meta /shared/artifacts/document.pdf
+# Extract text for a quick keyword pass
+pdftotext /shared/artifacts/document.pdf /shared/analysis/pdf/document.txt
+# List fonts (useful to spot forged documents)
+pdffonts /shared/artifacts/document.pdf

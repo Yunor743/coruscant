@@ -1,0 +1,10 @@
+# Extract and analyze macros from an office doc
+olevba /shared/artifacts/suspicious.docm
+# Scan every office file in a directory, write report
+olevba -a -r /shared/artifacts/office/ > /shared/analysis/olevba/report.txt
+# Show decoded IOC strings only
+olevba --decode /shared/artifacts/suspicious.xlsb
+# Quick IOC triage with mraptor
+mraptor /shared/artifacts/suspicious.docm
+# Interactive ole file browser
+olebrowse /shared/artifacts/suspicious.doc

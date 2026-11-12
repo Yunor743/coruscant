@@ -1,0 +1,10 @@
+# Full evtx triage with default ruleset
+zircolite --evtx /shared/artifacts/evtx -o /shared/analysis/zircolite
+# Single file with a specific rule package
+zircolite -f /shared/artifacts/evtx/Security.evtx -R rules/rules_windows_generic.json
+# Run against a directory, only high fidelity rules
+zircolite --evtx /shared/artifacts/evtx --select high -o /shared/analysis/zircolite-high
+# Generate a timeDev csv for timeline building
+zircolite --evtx /shared/artifacts/evtx -o /shared/analysis/zircolite --template timeDev
+# Remote config and rules update (needs net)
+zircolite --remote-config

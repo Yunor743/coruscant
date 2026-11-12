@@ -1,0 +1,10 @@
+# Find URL strings in a raw dump with regex filtering
+bstrings -f /shared/artifacts/dump.bin --ls 'http[s]?://[\\w\\./-]+' --lr
+# Extract URL strings and save to file
+bstrings -f /shared/artifacts/unalloc.img --ar 'https?://\\S+' -o /shared/analysis/bstrings/urls.txt
+# Search for credit-card-like numbers
+bstrings -f /shared/artifacts/dump.bin --ls '\\b\\d{13,16}\\b' --lr
+# Strings of a specific minimum length in utf16
+bstrings -f /shared/artifacts/dump.bin -m 8 -u --lr
+# Find email addresses
+bstrings -f /shared/artifacts/pagefile.sys --ar '[\\w\\.]+@[\\w\\.]+\\.\\w+' -o /shared/analysis/bstrings/emails.txt

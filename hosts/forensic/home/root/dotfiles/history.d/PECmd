@@ -1,0 +1,8 @@
+# Parse a prefetch directory into csv and json
+PECmd -d /shared/artifacts/C/Windows/Prefetch --csv /shared/analysis/pecmd/ --json /shared/analysis/pecmd/
+# Single file with a different timestamp format
+PECmd -f /shared/artifacts/C/Windows/Prefetch/CMD.EXE-XXXX.pf --csv --dt 'yyyy-MM-dd HH:mm:ss'
+# Include run counts and volume info in output
+PECmd -d /shared/artifacts/C/Windows/Prefetch --csv --vl 100
+# Export to a per-file jsonl stream
+PECmd -d /shared/artifacts/C/Windows/Prefetch --jsonl /shared/analysis/pecmd/all.jsonl

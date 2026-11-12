@@ -1,0 +1,12 @@
+# Import a zeek log directory into the analysis db
+rita import analyzed-zeek /shared/analysis/zeek/
+# Host summary with scores
+rita show-hints analyzed-zeek
+# Beaconing detection, the rita core feature
+rita show-beacons analyzed-zeek
+# Long connections (potential tunnels)
+rita show-long-connections analyzed-zeek --limit 20
+# DNS intel (dga, exfil patterns)
+rita show-dns-messages analyzed-zeek
+# User agent anomalies
+rita show-useragents analyzed-zeek

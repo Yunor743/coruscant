@@ -1,0 +1,15 @@
+vol -f /shared/artifacts/mem.raw windows.info
+vol -f /shared/artifacts/mem.raw windows.pslist
+vol -f /shared/artifacts/mem.raw windows.pstree
+vol -f /shared/artifacts/mem.raw windows.cmdline
+vol -f /shared/artifacts/mem.raw windows.netscan
+vol -f /shared/artifacts/mem.raw windows.malfind
+vol -f /shared/artifacts/mem.raw windows.dlllist --pid 4321
+vol -f /shared/artifacts/mem.raw windows.handles --pid 4321
+vol -f /shared/artifacts/mem.raw windows.registry.hivelist
+vol -f /shared/artifacts/mem.raw windows.registry.printkey --key 'Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+vol -f /shared/artifacts/mem.raw windows.filescan
+vol -f /shared/artifacts/mem.raw windows.dumpfiles --virtaddr 0x1a2b3c
+vol -f /shared/artifacts/mem.raw windows.memmap --pid 4321 --dump
+vol -f /shared/artifacts/mem.raw windows.hashdump
+vol -f /shared/artifacts/mem.lime linux.pslist

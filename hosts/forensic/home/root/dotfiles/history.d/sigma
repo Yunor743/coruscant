@@ -1,0 +1,10 @@
+# Convert a sigma rule to a splunk query
+sigma convert -t splunk -p sysmon /opt/rules/sigma/rules/windows/process_creation/win_susp_cmd_local.yml
+# Convert with the lucene backend for elastic
+sigma convert -t lucene -p ecs_windows /opt/rules/sigma/rules/windows/ -o /shared/analysis/sigma/queries/
+# Validate a rules directory
+sigma check /opt/rules/sigma/rules/
+# Chain with chainsaw for the actual hunt (recommended offline flow)
+chainsaw hunt /shared/artifacts/evtx -s /opt/rules/sigma --mapping mappings/sigma-event-id.yml --csv -o /shared/analysis/chainsaw-sigma/
+# Scan json-dumped evtx with the pySigma pipeline directly
+sigma convert -t splunk -p sysmon /opt/rules/sigma/rules/windows/ > /shared/analysis/sigma/queries/all.txt

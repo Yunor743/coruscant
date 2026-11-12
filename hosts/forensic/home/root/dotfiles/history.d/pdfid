@@ -1,0 +1,8 @@
+# Quick scan of dangerous keywords in a pdf
+pdfid /shared/artifacts/suspicious.pdf
+# Scan all pdfs in a directory, csv output
+pdfid -a -c /shared/artifacts/pdfs/ > /shared/analysis/pdfid/scan.csv
+# Disarm a pdf (neutralizes js and launch actions)
+pdfid --disarm /shared/artifacts/suspicious.pdf /shared/analysis/pdfid/disarmed.pdf
+# Extra keywords scan
+pdfid -e /shared/artifacts/suspicious.pdf

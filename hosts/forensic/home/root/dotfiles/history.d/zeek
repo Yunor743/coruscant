@@ -1,0 +1,14 @@
+# Process a pcap with the default site scripts
+zeek -r /shared/artifacts/traffic.pcap -C /opt/zeek/share/zeek/site/local.zeek
+# Minimal run with only core logs, no site policy
+zeek -r /shared/artifacts/traffic.pcap -C
+# Summarize conn log
+zeek-cut -d id.orig_h id.resp_h id.orig_p id.resp_p proto duration /shared/analysis/zeek/conn.log
+# Extract unique user agents
+zeek-cut http.user_agent /shared/analysis/zeek/http.log | sort -u
+# DNS query frequency
+zeek-cut -d query /shared/analysis/zeek/dns.log | sort | uniq -c | sort -rn
+# Load a custom script explicitly
+zeek -r /shared/artifacts/traffic.pcap -C /opt/zeek/scripts/beacon-detect.zeek
+# Files log with hashes for malware triage
+zeek-cut files.md5 files.filename files.mime_type /shared/analysis/zeek/files.log

@@ -1,0 +1,12 @@
+# Extract everything found in a firmware image
+binwalk -e /shared/artifacts/firmware.bin
+# Signature scan only, no extraction
+binwalk /shared/artifacts/firmware.bin
+# Scan with entropy graph to find encrypted regions
+binwalk -E /shared/artifacts/firmware.bin
+# Scan a png for embedded data
+binwalk /shared/artifacts/image.png
+# Recursive extraction of nested archives
+binwalk -Me /shared/artifacts/firmware.bin
+# Extract only specific signatures
+binwalk -D 'zip archive:zip:unzip %e' /shared/artifacts/firmware.bin

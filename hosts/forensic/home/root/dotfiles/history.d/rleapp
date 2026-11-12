@@ -1,0 +1,8 @@
+# Parse an android root dump (rooted variant)
+rleapp -i /shared/artifacts/android_fs/ -o /shared/analysis/rleapp/
+# Full tar backup with all artifacts
+rleapp -t /shared/artifacts/android.tar -o /shared/analysis/rleapp/
+# Html report only, no csv
+rleapp -i /shared/artifacts/android_fs/ -o /shared/analysis/rleapp/ -w
+# Only data from a specific user profile
+rleapp -i /shared/artifacts/android_fs/data/data/ -o /shared/analysis/rleapp/

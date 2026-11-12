@@ -1,0 +1,8 @@
+# Parse amcache.hve into csv (entries + associated file entries)
+AmcacheParser -f /shared/artifacts/registry/amcache.hve --csv /shared/analysis/amcache/ -i
+# Batch a directory of amcache hives
+AmcacheParser -d /shared/artifacts/registry/ --csv /shared/analysis/amcache/ -i --mp
+# Associated file entries carry sha1 hashes, good for malware lookup
+AmcacheParser -f /shared/artifacts/registry/amcache.hve --csv /shared/analysis/amcache/ -i --amd
+# Include unassociated file entries too
+AmcacheParser -f /shared/artifacts/registry/amcache.hve --csv /shared/analysis/amcache/ -i --u

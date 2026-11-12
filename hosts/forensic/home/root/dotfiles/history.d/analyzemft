@@ -1,0 +1,8 @@
+# Full MFT parse to csv
+analyzemft -f /shared/artifacts/MFT -o /shared/analysis/analyzemft/mft.csv --csv
+# Bodyfile for mactime
+analyzemft -f /shared/artifacts/MFT -b /shared/analysis/analyzemft/mft.body
+# Show only active (non-deleted) records
+analyzemft -f /shared/artifacts/MFT -o /shared/analysis/analyzemft/mft.csv --csv -a
+# Include network-resident attribute data
+analyzemft -f /shared/artifacts/MFT -o /shared/analysis/analyzemft/mft.csv --csv -d

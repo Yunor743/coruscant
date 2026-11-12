@@ -1,0 +1,10 @@
+# Full triage of a directory of logs (auto-detects formats)
+logstotal -d /shared/artifacts/logs -o /shared/analysis/logstotal
+# Target a single evtx with all detection rules
+logstotal -f /shared/artifacts/evtx/Security.evtx -o /shared/analysis/logstotal-sec
+# Generate only the csv timeline output
+logstotal -d /shared/artifacts/logs --csv /shared/analysis/logstotal/timeline.csv
+# Include Sysmon channel deep analysis
+logstotal -d /shared/artifacts/evtx --sysmon -o /shared/analysis/logstotal
+# Show available rulesets and exit
+logstotal -l

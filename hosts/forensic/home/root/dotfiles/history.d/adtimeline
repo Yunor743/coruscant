@@ -1,0 +1,8 @@
+# Parse a unified log archive (macos logd tracev3)
+adtimeline /shared/artifacts/tracev3/ -o /shared/analysis/adtimeline/events.csv
+# Private data decryption with a keybag
+adtimeline /shared/artifacts/tracev3/ -k /shared/artifacts/keybag.plist -o /shared/analysis/adtimeline/events.csv
+# Filter to a time window
+adtimeline /shared/artifacts/tracev3/ --start '2024-03-01 00:00:00' --end '2024-03-02 00:00:00' -o /shared/analysis/adtimeline/day1.csv
+# Output json instead
+adtimeline /shared/artifacts/tracev3/ -f json -o /shared/analysis/adtimeline/events.json

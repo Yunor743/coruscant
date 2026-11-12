@@ -1,0 +1,8 @@
+# Convert a directory of evtx to a splunk-ingestable json stream
+splunk4dfir -d /shared/artifacts/evtx -o /shared/analysis/splunk/events.json
+# Single file conversion with sourcetype tagging
+splunk4dfir -f /shared/artifacts/evtx/Security.evtx --sourcetype win:security
+# Stream directly to a splunk HEC endpoint
+splunk4dfir -d /shared/artifacts/evtx --hec-url https://splunk.local:8088 --hec-token $HEC_TOKEN
+# Convert a linux syslog directory
+splunk4dfir -d /shared/artifacts/varlog -o /shared/analysis/splunk/syslog.json

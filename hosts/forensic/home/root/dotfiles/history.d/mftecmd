@@ -1,0 +1,10 @@
+# Parse an MFT into csv, bodyfile and l2t formats
+mftecmd -f /shared/artifacts/MFT --csv /shared/analysis/mftecmd/ --body /shared/analysis/mftecmd/mft.body --dt 'yyyy-MM-dd HH:mm:ss.ffffff'
+# Batch a directory of MFTs from multiple hosts
+mftecmd -d /shared/artifacts/mft/ --csv --out /shared/analysis/mftecmd/
+# Only resident records for fast file-name triage
+mftecmd -f /shared/artifacts/MFT --csv --res
+# Parse $J (USN journal) for file activity
+mftecmd -f /shared/artifacts/UsnJrnl --csv --usn
+# Build a mactime timeline from the bodyfile
+mactime -b /shared/analysis/mftecmd/mft.body -d -z UTC > /shared/analysis/mftecmd/mft-timeline.csv

@@ -1,0 +1,8 @@
+# Full ios backup parsing to csv/html
+ileapp -t /shared/artifacts/ios_backup/ -o /shared/analysis/ileapp/
+# Run only selected parsers (message, web, plist)
+ileapp -t /shared/artifacts/ios_backup/ -o /shared/analysis/ileapp/ -m
+# Generate a kml for location artifacts
+ileapp -t /shared/artifacts/ios_backup/ -o /shared/analysis/ileapp/ -k
+# Point at an itunes backup via itunes_info parsing
+ileapp -t /shared/artifacts/ios_backup/ -o /shared/analysis/ileapp/ -w

@@ -1,0 +1,12 @@
+# Elapsed-time triage of a whole evtx directory, csv output
+hayabusa -d /shared/artifacts/evtx -o /shared/analysis/hayabusa/csv -q
+# HTML summary report
+hayabusa -d /shared/artifacts/evtx -H /shared/analysis/hayabusa/report.html -q
+# Only critical and high alerts with rule level filter
+hayabusa -d /shared/artifacts/evtx -m critical -q
+# Single file analysis with verbose output
+hayabusa -f /shared/artifacts/evtx/System.evtx -v -q
+# Scan with a custom ruleset
+hayabusa -d /shared/artifacts/evtx -r /opt/rules/hayabusa-rules -q
+# Update rules before an offline-mirrored scan
+hayabusa update-rules

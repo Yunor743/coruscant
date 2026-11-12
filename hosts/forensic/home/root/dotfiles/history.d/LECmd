@@ -1,0 +1,10 @@
+# Parse a directory of LNK files, all fields
+LECmd -d /shared/artifacts/C/Users/alice/AppData/Roaming/Microsoft/Windows/Recent --csv /shared/analysis/lecmd/ --all
+# Single LNK with absolute paths in output
+LECmd -f /shared/artifacts/Recent/payload.lnk --csv --abs
+# Machine-wide jump list AutomaticDestinations
+LECmd -d /shared/artifacts/C/Users/alice/AppData/Roaming/Microsoft/Windows/Recent/AutomaticDestinations --csv --all
+# Include all data blocks (env vars, tracker db)
+LECmd -d /shared/artifacts/Recent --csv --all -f
+# Pinned items too
+LECmd -d /shared/artifacts/C/Users/alice/AppData/Roaming/Microsoft/Internet Explorer/Quick/Launch/User Pinned --csv /shared/analysis/lecmd/ --all

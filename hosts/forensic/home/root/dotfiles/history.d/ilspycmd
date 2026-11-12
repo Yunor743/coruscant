@@ -1,0 +1,10 @@
+# Decompile a .net assembly to c# on stdout
+ilspycmd /shared/artifacts/samples/App.exe
+# Decompile to a project directory
+ilspycmd -p -o /shared/analysis/ilspy/App /shared/artifacts/samples/App.exe
+# Only a specific type
+ilspycmd -t App.Form1 /shared/artifacts/samples/App.exe
+# List types inside the assembly
+ilspycmd -l c /shared/artifacts/samples/App.exe
+# Dump IL code instead of c#
+ilspycmd -i /shared/artifacts/samples/App.exe

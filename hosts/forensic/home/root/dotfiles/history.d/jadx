@@ -1,0 +1,10 @@
+# Decompile an apk to a source tree
+jadx -d /shared/analysis/jadx/app /shared/artifacts/app.apk
+# Decompile only the manifest and resources
+jadx -d /shared/analysis/jadx/app --no-src /shared/artifacts/app.apk
+# Show deobfuscation mapping while decompiling
+jadx -d /shared/analysis/jadx/app --deobf /shared/artifacts/app.apk
+# Single class to stdout
+jadx --single-class com.example.app.MainActivity /shared/artifacts/app.apk
+# Export gradle project for ide review
+jadx -e -d /shared/analysis/jadx/app /shared/artifacts/app.apk

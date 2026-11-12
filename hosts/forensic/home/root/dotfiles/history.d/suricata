@@ -1,0 +1,12 @@
+# Run suricata offline against a pcap with the bundled rules
+suricata -r /shared/artifacts/traffic.pcap -l /shared/analysis/suricata/ -c /etc/suricata/suricata.yaml
+# Test a config before a run
+suricata -T -c /etc/suricata/suricata.yaml -v
+# Offline run in single-thread mode for reproducibility
+suricata -r /shared/artifacts/traffic.pcap -l /shared/analysis/suricata/ --runmode=single
+# Query the running unix socket
+suricatasc -c 'ruleset-reload-nonterminal'
+# Extract files seen in the pcap
+suricata -r /shared/artifacts/traffic.pcap -l /shared/analysis/suricata/ --set file-store.stream-depth=0
+# Compact view of eve alerts
+jq -r 'select(.event_type=="alert") | [.timestamp,.src_ip,.dest_ip,.alert.signature_id,.alert.signature] | @csv' /shared/analysis/suricata/eve.json

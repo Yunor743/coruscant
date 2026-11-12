@@ -1,0 +1,10 @@
+# Parse shell bags across a user profile
+SBECmd -d /shared/artifacts/C/Users/alice --csv /shared/analysis/sbecmd/
+# All users on a mounted image
+SBECmd -d /shared/artifacts/C/Users --csv /shared/analysis/sbecmd/
+# Reconstruct from MFT when shellbag sources are partial
+SBECmd -d /shared/artifacts/C/Users --csv /shared/analysis/sbecmd/ --mft /shared/artifacts/MFT
+# Single usrclass.dat
+SBECmd -f /shared/artifacts/C/Users/alice/AppData/Local/Microsoft/Windows/UsrClass.dat --csv /shared/analysis/sbecmd/
+# Include desktop linked path details
+SBECmd -d /shared/artifacts/C/Users --csv /shared/analysis/sbecmd/ --debug

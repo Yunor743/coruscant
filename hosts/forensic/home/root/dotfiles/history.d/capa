@@ -1,0 +1,10 @@
+# Analyze a PE with the bundled rules, verbose output
+capa /shared/artifacts/samples/payload.exe -v
+# Output json for tooling
+capa -f json /shared/artifacts/samples/payload.exe > /shared/analysis/capa/payload.json
+# Analyze a shellcode blob
+capa -f sc32 /shared/artifacts/samples/shellcode.bin
+# Use a custom rules directory
+capa -r /opt/rules/capa/ /shared/artifacts/samples/payload.exe
+# Show capabilities matched plus the evidence
+capa -vv /shared/artifacts/samples/payload.exe | head -100

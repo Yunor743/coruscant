@@ -1,0 +1,12 @@
+# Full metadata of a file
+exiftool /shared/artifacts/photo.jpg
+# Extract metadata of all images recursively into csv
+exiftool -r -csv /shared/artifacts/images/ > /shared/analysis/exiftool/meta.csv
+# Show exif GPS coordinates
+exiftool -gps:all /shared/artifacts/photo.jpg
+# Dates for a timeline
+exiftool -T -filename -CreateDate -ModifyDate -Software /shared/artifacts/images/
+# List all tags sorted, grouped
+exiftool -s -a -G1 /shared/artifacts/document.pdf
+# Extract embedded thumbnails (often show different content)
+exiftool -b -PreviewImage /shared/artifacts/photo.jpg > /shared/analysis/exiftool/thumb.jpg

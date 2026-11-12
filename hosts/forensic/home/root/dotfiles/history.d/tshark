@@ -1,0 +1,16 @@
+# Top talkers summary
+tshark -r /shared/artifacts/traffic.pcap -q -z conv,ip
+# Follow a TCP stream as ascii
+tshark -r /shared/artifacts/traffic.pcap -q -z follow,tcp,ascii,0
+# Extract HTTP requests
+tshark -r /shared/artifacts/traffic.pcap -Y 'http.request' -T fields -e frame.time -e ip.src -e http.host -e http.request.uri
+# Extract DNS queries
+tshark -r /shared/artifacts/traffic.pcap -Y 'dns.flags.response==0' -T fields -e dns.qry.name | sort -u
+# Extract all HTTP objects to disk
+tshark -r /shared/artifacts/traffic.pcap --export-objects http,/shared/analysis/tshark/http-objs/
+# TLS SNI values
+tshark -r /shared/artifacts/traffic.pcap -Y 'tls.handshake.extensions_server_name' -T fields -e ip.dst -e tls.handshake.extensions_server_name
+# Filter by host and export a subset pcap
+tshark -r /shared/artifacts/traffic.pcap -Y 'ip.addr==10.0.0.5' -w /shared/analysis/tshark/host-10-0-0-5.pcap
+# Cleartext credentials
+tshark -r /shared/artifacts/traffic.pcap -Y 'ftp || http.authorization || telnet' -T fields -e ip.src -e ip.dst -e http.authorization

@@ -1,0 +1,10 @@
+# Full plaso timeline of a disk image partition
+log2timeline --partition 2 /shared/analysis/plaso/evidence.plaso /shared/artifacts/disk.E01
+# Timeline of a directory of logs with parsers filtered
+log2timeline --parsers 'winevtx,prefetch,lnk' /shared/analysis/plaso/logs.plaso /shared/artifacts/logs/
+# Single user hive
+log2timeline /shared/analysis/plaso/ntuser.plaso /shared/artifacts/registry/NTUSER.DAT
+# Serial mode for determinism on big images
+log2timeline --status_view terminal -s /shared/analysis/plaso/case.plaso /shared/artifacts/disk.E01
+# Store a memory dump as well
+log2timeline /shared/analysis/plaso/mem.plaso /shared/artifacts/mem.raw

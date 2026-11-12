@@ -1,0 +1,10 @@
+# Batch a set of registry hives with the bundled batch files
+RECmd --bn /opt/eztools/BatchExamples/Kroll_Batch.reb --d /shared/artifacts/registry/ --csv /shared/analysis/recmd/
+# Single hive search for a keyword
+RECmd -f /shared/artifacts/registry/NTUSER.DAT --sk Run --csv /shared/analysis/recmd/
+# Recover deleted keys
+RECmd -f /shared/artifacts/registry/SYSTEM --csv --sd
+# Regex search across a directory of hives
+RECmd --d /shared/artifacts/registry/ --rn '(?i)lazagne|powershell' --csv /shared/analysis/recmd/
+# Generate a registry timeline (l2t csv)
+RECmd --bn /opt/eztools/BatchExamples/Kroll_Batch.reb --d /shared/artifacts/registry/ --csv --dt 'yyyy-MM-dd HH:mm:ss.ffffff'

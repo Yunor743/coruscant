@@ -1,0 +1,12 @@
+# List what a target image contains
+target-query -f /shared/artifacts/evidence.tar -l
+# Query specific dissect paths
+target-query -f /shared/artifacts/evidence.tar -q /etc/passwd /etc/shadow
+# Dump users and ssh keys
+target-query -f /shared/artifacts/evidence.tar system.users ssh.authorized_keys
+# Registry and event logs on a windows target
+target-query -f /shared/artifacts/evidence.tar reg.* evtlogs.*
+# Output as json for pipeline processing
+target-query -f /shared/artifacts/evidence.tar -q os.version -J
+# Interactive shell on the image
+target-shell /shared/artifacts/evidence.tar

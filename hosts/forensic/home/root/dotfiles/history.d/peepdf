@@ -1,0 +1,8 @@
+# Interactive analysis of a suspicious pdf
+peepdf -i /shared/artifacts/suspicious.pdf
+# Non-interactive report of objects and js
+peepdf -f -l -o /shared/analysis/peepdf/report.txt /shared/artifacts/suspicious.pdf
+# Extract javascript streams decoded
+peepdf -d -f /shared/artifacts/suspicious.pdf
+# Force parsing even on malformed pdf
+peepdf -f -i /shared/artifacts/broken.pdf

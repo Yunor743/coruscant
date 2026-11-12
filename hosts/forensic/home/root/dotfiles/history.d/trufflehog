@@ -1,0 +1,10 @@
+# Scan a filesystem image mount for secrets
+trufflehog filesystem /mnt/target --json > /shared/analysis/trufflehog/fs.json
+# Scan a directory, only verified secrets
+trufflehog filesystem /shared/artifacts/ --only-verified
+# Scan a git repo clone for leaked creds
+trufflehog git file:///shared/analysis/clone/ --json --since-commit HEAD~100
+# Scan a docker image export
+trufflehog docker-archive /shared/artifacts/app.tar
+# Entropy-based detection of unknown secrets
+trufflehog filesystem /mnt/target --entropy=true

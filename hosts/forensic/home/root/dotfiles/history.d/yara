@@ -1,0 +1,13 @@
+# Scan a directory with the rules index
+yara -r /opt/rules/yara/index.yar /shared/artifacts/
+# Compile rules first (faster on large sets)
+yarac /opt/rules/yara/index.yar /opt/rules/yara/index.yarc
+yara -r /opt/rules/yara/index.yarc /shared/artifacts/disk.img
+# Show all matching strings with offsets
+yara -s -r /opt/rules/yara/malware.yar /shared/analysis/extracted/
+# Recursively scan with metadata output
+yara -r -m /opt/rules/yara/index.yar /shared/artifacts/ > /shared/analysis/yara/results.txt
+# Test a single rule file against one sample
+yara /opt/rules/yara/apt41.yar sample.exe
+# Namespace rules against a running process memory (live host)
+yara -r /opt/rules/yara/index.yar -p 4321 /proc/

@@ -1,0 +1,15 @@
+mmls /shared/artifacts/disk.E01
+# Partition content listing with bodyfile for timeline
+fls -r -p -o 2048 /shared/artifacts/disk.E01 > /shared/analysis/fls/body.txt
+# Long listing with md5 in bodyfile format
+fls -r -p -l -m /mnt/mount -o 2048 /shared/artifacts/disk.E01 > /shared/analysis/fls/body.mactime
+# Show deleted files only
+fls -r -d -o 2048 /shared/artifacts/disk.E01
+# Recover a file by inode
+icat -o 2048 /shared/artifacts/disk.E01 123456 > /shared/analysis/recovered.bin
+# Inode metadata
+istat -o 2048 /shared/artifacts/disk.E01 123456
+# Timeline from the bodyfile
+mactime -b /shared/analysis/fls/body.mactime -d > /shared/analysis/fls/timeline.csv
+# NTFS attributes of an inode
+istat -o 2048 /shared/artifacts/disk.E01 123456 | head -50

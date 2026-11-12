@@ -1,0 +1,14 @@
+# Analyze a binary and list functions
+r2 -A -q -c afl /shared/artifacts/samples/payload.exe
+# Check for strings of interest
+r2 -q -c 'iz~http' /shared/artifacts/samples/payload.exe
+# Disassemble main
+r2 -A -q -c 'pdf main' /shared/artifacts/samples/payload.exe
+# Show imports and exports
+r2 -q -c 'ii; iE' /shared/artifacts/samples/payload.exe
+# Detect packers / file info
+r2 -q -c 'iI; ip' /shared/artifacts/samples/payload.exe
+# Search a string and its cross-references
+r2 -A -q -c 'izz~password; axt @ str.password' /shared/artifacts/samples/payload.exe
+# Interactive session
+r2 -A /shared/artifacts/samples/payload.exe

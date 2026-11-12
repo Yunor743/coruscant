@@ -1,0 +1,10 @@
+# Validate the config before running
+snort -T -c /etc/snort/snort.lua
+# Offline pcap analysis with alerts to console
+snort -r /shared/artifacts/traffic.pcap -c /etc/snort/snort.lua -A console -l /shared/analysis/snort/
+# Alert output to a fast log
+snort -r /shared/artifacts/traffic.pcap -c /etc/snort/snort.lua -A fast -l /shared/analysis/snort/
+# High priority alerts from eve output
+jq -r 'select(.event_type=="alert" and .alert.priority<=2)' /shared/analysis/snort/eve.json
+# Dump full packet metadata for a rule investigation
+snort -r /shared/artifacts/traffic.pcap -c /etc/snort/snort.lua -A full -l /shared/analysis/snort/

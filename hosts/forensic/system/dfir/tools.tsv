@@ -1,9 +1,29 @@
 # name	category	binary	version probe
-volatility3	memory	volatility3	volatility3 --version
+volatility3	memory	vol	vol -h 2>&1 | head -1
 sleuthkit	disk	fls	fls -V
 mmls	disk	mmls	mmls -V
-yara	scanning	yara	yara --version
-exiftool	files	exiftool	exiftool -ver
+autopsy	disk	autopsy	command -v autopsy >/dev/null && echo installed-GUI-needs-display
 binwalk	files	binwalk	binwalk --help 2>&1 | head -1
+yara	scanning	yara	yara --version
+chainsaw	logs	chainsaw	chainsaw --version
+sigma	logs	sigma	sigma --version
+evtx	logs	evtx_dump	evtx_dump --help 2>&1 | head -1
+snort	network	snort	snort -V 2>&1 | grep -m1 Version
+suricata	network	suricata	suricata -V
+zeek	network	zeek	zeek --version
+tshark	network	tshark	tshark --version 2>&1 | grep -m1 '^TShark'
+rita	network	rita	rita -v 2>&1 | head -1
 radare2	analysis	r2	r2 -v
+capa	analysis	capa	capa --version 2>&1 | head -1
+ilspycmd	analysis	ilspycmd	ilspycmd --version
+jadx	analysis	jadx	jadx --version
+apktool	analysis	apktool	apktool --version
+frida	analysis	frida	frida --version
+exiftool	files	exiftool	exiftool -ver
+pdfinfo	files	pdfinfo	pdfinfo -v 2>&1 | head -1
+trufflehog	secrets	trufflehog	trufflehog --version
+regripper	registry	regripper	regripper 2>&1 | head -1
+olevba	documents	olevba	olevba 2>&1 | head -1
+target-query	disk	target-query	target-query --version
+mobsf	mobile	mobsf	command -v mobsf
 typst	reporting	typst	typst --version
