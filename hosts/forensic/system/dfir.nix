@@ -110,7 +110,11 @@
 in {
   # The typst report template, referenced by the guest AGENTS.md and the
   # dfir-report skill, is installed system-wide at /etc/dfir/.
+  # Detection-rule data packages are exposed there too (share/ data files are
+  # NOT merged into /run/current-system/sw).
   environment.etc."dfir/report-template.typ".source = ../share/dfir/report-template.typ;
+  environment.etc."dfir/rules/sigma".source = p1.sigma-rules + "/share/sigma-rules";
+  environment.etc."dfir/yara-forge".source = p1.yara-forge-rules + "/share/yara-forge";
 
   environment.systemPackages =
     (with pkgs; [
