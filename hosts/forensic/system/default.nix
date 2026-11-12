@@ -59,6 +59,10 @@
     settings.PermitRootLogin = "yes";
   };
 
+  # zsh is the default shell of the forensic analyst (exegol-style workflow:
+  # fzf history search, autosuggestions, syntax highlighting).
+  programs.zsh.enable = true;
+
   virtualisation.docker.enable = true;
 
   environment.systemPackages = with nixpkgs.legacyPackages.${system}; [
@@ -71,6 +75,7 @@
 
   users.users.root = {
     initialPassword = "coruscant";
+    shell = pkgs.zsh;
   };
 
 }
