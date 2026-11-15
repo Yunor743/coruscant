@@ -43,33 +43,51 @@
       share = true;
       extended = true;
     };
-    initExtra = ''
+    initContent = ''
       # Start in the case directory
       [[ -d /shared ]] && cd /shared
 
-      # Seed the DFIR command history (exegol history.d style): each file in
-      # ~/.config/dfir-history.d holds example commands for one tool; skip
-      # lines already present in the history file.
-      HISTFILE="$HOME/.zsh_history"
-      if [ -d "$HOME/.config/dfir-history.d" ]; then
-        touch "$HISTFILE"
-        for f in "$HOME"/.config/dfir-history.d/*(N); do
-          while IFS= read -r line; do
-            [ -z "$line" ] && continue
-            grep -qxF -- "$line" "$HISTFILE" || printf '%s\\n' "$line" >> "$HISTFILE"
-          done < "$f"
-        done
-      fi
+      # DFIR example commands (exegol history.d style) loaded into the
+      # IN-MEMORY history with fc -R. Two zsh traps shape this code:
+      # - zsh reads HISTFILE only AFTER the rc has run, so fc -R calls made
+      #   directly in the rc are wiped by that later read. Defer the seed to
+      #   the first prompt via a precmd hook, which runs after the read.
+      # - never write HISTFILE from the rc either: the same read/save cycle
+      #   turns appended seeds into duplicates or truncates them.
+      # fc -R entries persist naturally when a command is actually run, and
+      # the awk pass (one process, exact-line hash) keeps repeated sessions
+      # from re-seeding what the history file already holds.
+      autoload -Uz add-zsh-hook
+      _dfir_seeded=0
+      _dfir_seed_history() {
+        (( _dfir_seeded )) && return
+        _dfir_seeded=1
+        [ -d "$HOME/.config/dfir-history.d" ] || return
+        local _fc_hist _dfir_seed
+        _fc_hist=$(mktemp)
+        _dfir_seed=$(mktemp)
+        fc -ln 1 > "$_fc_hist" 2>/dev/null
+        cat "$HOME"/.config/dfir-history.d/*(N) 2>/dev/null \
+          | grep -v '^#' \
+          | awk 'NR==FNR { h[$0]=1; next } length($0) && !($0 in h)' "$_fc_hist" - > "$_dfir_seed"
+        [ -s "$_dfir_seed" ] && fc -R "$_dfir_seed"
+        command rm -f "$_fc_hist" "$_dfir_seed"
+      }
+      add-zsh-hook precmd _dfir_seed_history
 
-      # Launch the herdr multiplexer only on real interactive logins (TTY);
-      # never in one-shot commands, scripts or agent shells.
-      SETUP_FILE="/tmp/stage-setup-done"
-      if [[ -t 0 && ! -f "$SETUP_FILE" ]]; then
-        herdr integration install opencode
-        npx -y skills add ogulcancelik/herdr --skill herdr -y -g &&
-          touch "$SETUP_FILE"
+      # Launch the herdr multiplexer on interactive LOGIN shells only (SSH
+      # login), mirroring bash_profile semantics. .zshrc also runs for every
+      # nested interactive shell (herdr panes, subshells, agent shells), so a
+      # bare -t 0 guard would nest herdr inside its own panes.
+      if [[ -o login && -t 0 ]]; then
+        SETUP_FILE="/tmp/stage-setup-done"
+        if [[ ! -f "$SETUP_FILE" ]]; then
+          herdr integration install opencode
+          npx -y skills add ogulcancelik/herdr --skill herdr -y -g &&
+            touch "$SETUP_FILE"
+        fi
+        herdr
       fi
-      [[ -t 0 ]] && herdr
     '';
   };
 
