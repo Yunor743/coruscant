@@ -26,6 +26,20 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
 
+      # The coruscant CLI: default app of the flake (nix run .#). It manages
+      # the harness configuration directory (~/.coruscant) that the runner
+      # mounts read-only into the VMs.
+      coruscant = pkgs.rustPlatform.buildRustPackage {
+        pname = "coruscant";
+        version = "0.1.0";
+        src = ./crates/coruscant;
+        cargoLock.lockFile = ./crates/coruscant/Cargo.lock;
+        meta = {
+          description = "Coruscant CLI: init and inspect the harness config mounted read-only into the VMs";
+          mainProgram = "coruscant";
+        };
+      };
+
       mkHost = name: hostModule:
         let
           config = nixpkgs.lib.nixosSystem {
@@ -198,7 +212,7 @@
               # (omo / opencode: API keys, base URLs, model settings). Opt-in
               # via CORUSCANT_SECRETS_DIR; injected only when the directory
               # exists so the default stays credential-less.
-              SECRETS_DIR="''${CORUSCANT_SECRETS_DIR:-$HOME/.coruscant-secrets}"
+              SECRETS_DIR="''${CORUSCANT_SECRETS_DIR:-$HOME/.coruscant}"
               if [ -d "$SECRETS_DIR" ]; then
                 printf '%s\n' \
                   "-fsdev" \
@@ -300,6 +314,13 @@
       };
     in {
       nixosConfigurations = builtins.mapAttrs (_: h: h.nixosConfiguration) hosts;
-      apps.${system} = builtins.mapAttrs (_: h: h.app) hosts;
+      packages.${system}.coruscant = coruscant;
+      apps.${system} = (builtins.mapAttrs (_: h: h.app) hosts) // {
+        # Default app: the coruscant CLI (nix run .#), not a VM host.
+        default = {
+          type = "app";
+          program = "${coruscant}/bin/coruscant";
+        };
+      };
     };
 }

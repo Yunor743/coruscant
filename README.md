@@ -16,6 +16,17 @@ A framework providing sandboxed & autonomous AI Agents that collaborate with hum
 - Unrestricted & autonomous agents via [omo](https://github.com/code-yeongyu/oh-my-openagent)
 - Collaborate with AI using [herdr](https://herdr.dev/)
 
+## Coruscant CLI
+
+`nix run .#` (the default app) runs a small Rust CLI that manages the harness
+configuration directory (opencode + omo provider configs: API keys, base
+URLs, models) mounted read-only into the VMs:
+
+```bash
+nix run .# init      # create ~/.coruscant skeleton (never overwrites existing files)
+nix run .# status    # resolved dir, files present/missing, VM link mapping
+```
+
 ## One-liners
 
 ### On NixOS (with flakes)
@@ -69,6 +80,31 @@ nix run .#forensic -- dfir-autonomous
 ```
 
 Interactive collaboration stays on `opencode` + herdr (no command after `nix run .#forensic`).
+
+#### Provider configuration (API keys / base URLs)
+
+The VM is credential-less by default. To inject provider configuration for
+omo and opencode, initialize the configuration directory with the coruscant
+CLI, fill in your keys, and run - the directory is mounted **read-only** at
+`/mnt/secrets` and linked into root's home at boot:
+
+```
+~/.coruscant/
+  omo/omo.jsonc            # optional: model_profile / agents / categories
+  omo/agent/auth.json      # provider API keys: {"openrouter": {"type": "api_key", "key": "..."}}
+  omo/agent/models.json    # providers + baseUrl + models (custom endpoints, LiteLLM proxies...)
+  omo/agent/settings.json  # defaultModel / defaultThinkingLevel
+  opencode/auth.json       # opencode provider keys
+  opencode/opencode.jsonc  # optional: overrides the baked opencode config
+```
+
+```bash
+nix run .#            # coruscant CLI (default app)
+nix run .#coruscant   # same, explicit
+nix run .#forensic -- dfir-autonomous   # no CORUSCANT_SECRETS_DIR needed once ~/.coruscant exists
+```
+Override the location with `CORUSCANT_SECRETS_DIR`. Without the directory the
+runner injects nothing and the VM boots credential-less.
 
 #### Resource overrides
 

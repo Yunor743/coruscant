@@ -163,6 +163,16 @@ Critical decisions baked into the image that you MUST understand before editing:
 - **Concurrency**: each run is fully isolated (port + overlay + QMP socket + 9p
   share). Two `nix run` can coexist; the `flock` prevents port races. The shared
   project dir (`/shared`) is the only thing shared between concurrent instances.
+- **Default app**: `nix run .#` runs the `coruscant` Rust CLI (crates/coruscant),
+  NOT a VM host - it manages the harness configuration directory
+  (`init`/`status`, resolved from `$CORUSCANT_SECRETS_DIR` else `~/.coruscant`).
+  VM hosts are `nix run .#research`, `.#reverse`, `.#forensic`.
+- **Secrets share (forensic)**: when `$CORUSCANT_SECRETS_DIR` (default
+  `~/.coruscant`) exists, the runner injects a second read-only 9p share
+  (`mount_tag=host-secrets`, `fsdev id=fs2`) mounted at `/mnt/secrets`; the
+  `harness-config-link` service symlinks the omo/opencode provider configs into
+  `/root`. `/root` is ephemeral - the links are recreated every boot. Without
+  the directory nothing is injected (credential-less default).
 - Guest root SSH password: `coruscant` (used by `sshpass` in the runner).
 
 ## Keep in sync

@@ -1,0 +1,8 @@
+[package]
+name = "coruscant"
+version = "0.1.0"
+edition = "2021"
+description = "Coruscant CLI: initialize and inspect the harness configuration (~/.coruscant) that gets mounted read-only into the forensic VMs"
+license = "MIT"
+
+[dependencies]

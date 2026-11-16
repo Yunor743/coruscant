@@ -1,3 +1,4 @@
 nix-store-overlay.img
 test-case/
 .omo/
+crates/coruscant/target/
