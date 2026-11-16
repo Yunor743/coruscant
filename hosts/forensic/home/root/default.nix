@@ -117,8 +117,10 @@
         SETUP_FILE="/tmp/stage-setup-done"
         if [[ ! -f "$SETUP_FILE" ]]; then
           herdr integration install opencode
-          npx -y skills add ogulcancelik/herdr --skill herdr -y -g &&
-            touch "$SETUP_FILE"
+          npx -y skills add ogulcancelik/herdr --skill herdr -y -g
+          npx -y omo-herdr-dag@latest install >/dev/null 2>&1 ||
+            echo "[setup] warning: omo-herdr-dag install failed (offline?)"
+          touch "$SETUP_FILE"
         fi
         herdr
       fi
