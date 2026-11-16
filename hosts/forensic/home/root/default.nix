@@ -11,6 +11,31 @@
     neovim
   ] ++ [
     inputs.llm-agents.packages.${system}.oh-my-opencode
+    # omo standalone: the default harness for AUTONOMOUS forensic analysis
+    # (dfir-autonomous below). opencode stays the interactive/collaborative
+    # harness behind herdr.
+    inputs.omo-flake.packages.${system}.omo
+    (pkgs.writeShellApplication {
+      name = "dfir-autonomous";
+      runtimeInputs = [ (inputs.omo-flake.packages.${system}.omo) ];
+      text = ''
+        # Autonomous analyst entrypoint: run the omo standalone orchestrator
+        # (print mode, telemetry off) over the case in /shared.
+        export OMO_DISABLE_TELEMETRY=1
+        export DO_NOT_TRACK=1
+        cd /shared
+        if [ "$#" -eq 0 ]; then
+          echo "usage: dfir-autonomous \"<mission>\" [extra omo args]" >&2
+          echo "       interactive collaboration stays on opencode/herdr" >&2
+          exit 64
+        fi
+        exec omo -p "$@"
+      '';
+      meta = {
+        description = "Run the autonomous forensic analyst (omo standalone orchestrator) on the case in /shared";
+        mainProgram = "dfir-autonomous";
+      };
+    })
   ];
 
   home.file = {

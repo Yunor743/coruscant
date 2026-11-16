@@ -56,6 +56,17 @@ nix run .#research -- ls /shared
 
 The command runs in `/shared` (the directory `nix run` was launched from, shared via 9p) with `opencode` and other home packages on `PATH`. No extra arguments keeps the interactive session mode.
 
+#### Autonomous mode (forensic)
+
+On the forensic host the default autonomous harness is the **omo standalone
+orchestrator** (oh-my-openagent, telemetry disabled):
+
+```bash
+nix run .#forensic -- dfir-autonomous "analyse the case artifacts in /shared and write the typst report to /shared/report"
+```
+
+Interactive collaboration stays on `opencode` + herdr (no command after `nix run .#forensic`).
+
 #### Resource overrides
 
 Tune the per-run VM resources with `--cpu=N` and `--ram=N` (MB, or `Ng`); these flags are removed from the command before it is forwarded to the guest. Defaults are 4 CPUs / 8192 MB RAM.

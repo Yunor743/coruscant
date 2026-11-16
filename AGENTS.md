@@ -130,6 +130,7 @@ Critical decisions baked into the image that you MUST understand before editing:
     (`dfir-workflow`, `findings-verification`, `dfir-report`, ...) and a
     forensic-specific `AGENTS.md` (the autonomous analyst reads artifacts from
     `/shared` and writes its typst report back to `/shared`).
+  - `dfir-autonomous` (home package): runs **omo standalone** (oh-my-openagent, telemetry off) as the DEFAULT autonomous harness; opencode remains the interactive/collaborative harness behind herdr.
   - `dfir-inventory` (system package): prints the per-tool integration report
     (tool / status / version / binary).
 

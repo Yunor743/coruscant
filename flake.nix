@@ -14,8 +14,14 @@
       url = "github:numtide/llm-agents.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # omo standalone (oh-my-openagent orchestrator binary), vendored from the
+    # upstream release - see omo-flake/flake.nix for the packaging notes.
+    omo-flake = {
+      url = "path:./omo-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
-  outputs = { self, nixpkgs, microvm, ... } @ inputs :
+  outputs = { self, nixpkgs, microvm, omo-flake, ... } @ inputs :
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
