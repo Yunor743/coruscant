@@ -36,6 +36,10 @@
     # files - the secrets links must be applied AFTER it, overriding the
     # baked ones when the user provided overrides.
     after = [ "local-fs.target" "home-manager-root.service" ];
+    # The systemd default PATH lacks /root/.nix-profile/bin, where home
+    # packages (omo, opencode) live. Do NOT rely on PATH here (the NixOS
+    # `path` option appends /bin to each entry, which breaks already-complete
+    # bin directories): detect omo by absolute locations instead.
     serviceConfig.Type = "oneshot";
     script = ''
       if [ ! -d /mnt/secrets ]; then
@@ -50,8 +54,8 @@
           ln -sfn /mnt/secrets/opencode/opencode.jsonc /root/.config/opencode/opencode.jsonc
       fi
       # omo is only installed on some hosts (forensic); link its config only
-      # when the binary exists.
-      if command -v omo >/dev/null 2>&1; then
+      # when the binary exists (absolute locations - no PATH dependency).
+      if [ -x /root/.nix-profile/bin/omo ] || [ -x /etc/profiles/per-user/root/bin/omo ] || [ -x /run/current-system/sw/bin/omo ]; then
         if [ -d /mnt/secrets/omo ]; then
           mkdir -p /root/.omo/agent
           for f in /mnt/secrets/omo/agent/*; do

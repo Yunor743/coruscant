@@ -57,19 +57,17 @@ const TEMPLATES: &[Template] = &[
   // from it at every dfir-autonomous launch (providers, base URLs, models
   // and API keys are imported from here).
   "$schema": "https://opencode.ai/config.json",
-  "model": "my-provider/my-model",
-  "provider": {
-    "my-provider": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "My Provider",
-      "options": {
-        "baseURL": "http://127.0.0.1:8080/v1"
-      },
-      "models": {
-        "my-model": { "tool_call": true }
-      }
-    }
-  }
+  "model": "openrouter/z-ai/glm-5.3-flash",
+  // Self-hosted / proxy providers: add them like this, then set
+  // "model": "my-provider/my-model" above.
+  // "provider": {
+  //   "my-provider": {
+  //     "npm": "@ai-sdk/openai-compatible",
+  //     "name": "My Provider",
+  //     "options": { "baseURL": "http://127.0.0.1:8080/v1" },
+  //     "models": { "my-model": { "tool_call": true } }
+  //   }
+  // }
 }"#,
     },
 ];
