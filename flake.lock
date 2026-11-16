@@ -167,6 +167,22 @@
         "type": "github"
       }
     },
+    "omo-flake": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "path": "./omo-flake",
+        "type": "path"
+      },
+      "original": {
+        "path": "./omo-flake",
+        "type": "path"
+      },
+      "parent": []
+    },
     "r2mcp-nix": {
       "inputs": {
         "flake-utils": "flake-utils",
@@ -194,6 +210,7 @@
         "llm-agents": "llm-agents",
         "microvm": "microvm",
         "nixpkgs": "nixpkgs_2",
+        "omo-flake": "omo-flake",
         "r2mcp-nix": "r2mcp-nix"
       }
     },
