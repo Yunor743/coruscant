@@ -96,10 +96,43 @@ const OMO_EXAMPLES: &[(&str, &str)] = &[
   }
 }"#),
     ("omo/examples/omo.jsonc.example", r#"{
-  // Optional custom routing for the omo orchestrator (agents/categories).
-  // Copy to omo/omo.jsonc (and the two files above to omo/agent/ without
-  // the .example suffix) ONLY if you want different settings from opencode.
-  "model_profile": "my-provider/my-model"
+  // https://raw.githubusercontent.com/code-yeongyu/oh-my-openagent/dev/assets/omo.schema.json
+
+  // Pin du main agent sur GLM 5.3 Flash via OpenRouter
+  "model_profile": "openrouter/z-ai/glm-5.3-flash",
+
+  // Agents curatés et reviewers : tout sous GLM 5.3 Flash
+  "agents": {
+    "explore":                  { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "librarian":                { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "plan-consultant":          { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "medium" },
+    "plan-reviewer":            { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "high" },
+    "omo-native-code-reviewer": { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "high" }
+  },
+
+  // Catégories de délégation : toutes sous GLM 5.3 Flash
+  "categories": {
+    "architect":          { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "max" },
+    "visual-engineering": { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "ultrabrain":         { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "max" },
+    "deep-low":           { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "low" },
+    "deep-high":          { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "high" },
+    "artistry":           { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "quick":              { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "unspecified-low":    { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "unspecified-high":   { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "high" },
+    "writing":            { "model": "openrouter/z-ai/glm-5.3-flash" }
+  },
+
+  // Sidecars mémoire : Kibitzer (recall), reflection et facts extraction sous GLM 5.3 Flash aussi
+  "memory": {
+    "reflection": { "category": "architect" },
+    "facts":      { "model": "openrouter/z-ai/glm-5.3-flash" }
+    // recall n'a pas de champ model : il suit sa category ("quick") qui pointe déjà sur glm-5.3-flash.
+  },
+  "_migrations": [
+    "2026-08-reasoning-unification"
+  ]
 }"#),
 ];
 
