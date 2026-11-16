@@ -7,6 +7,7 @@
 }: {
   imports = [
     ./microvm.nix
+    ../../common/harness-config.nix
   ];
 
   networking.hostName = "coruscant-research";
