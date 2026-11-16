@@ -24,12 +24,19 @@
         export OMO_DISABLE_TELEMETRY=1
         export DO_NOT_TRACK=1
         cd /shared
+        # Sync omo from the opencode config when only opencode/{auth.json,
+        # opencode.jsonc} is provided: omo setup imports providers, API keys
+        # and skills from the OpenCode setup into omo's agent config.
+        omo setup --yes >/dev/null 2>&1 || true
         if [ "$#" -gt 0 ]; then
           exec omo -p "$@"
         fi
         # No mission given: run the default end-to-end DFIR investigation
         # (aligned with the dfir-workflow / findings-verification / dfir-report
         # skills installed for the agent).
+        # Sync omo from the opencode config when only opencode/{auth.json,
+        # opencode.jsonc} is provided: omo setup imports providers, API keys
+        # and skills from the OpenCode setup into omo's agent config.
         echo "dfir-autonomous: no mission given, using the default DFIR investigation mission" >&2
         exec omo -p "Perform a complete autonomous DFIR investigation of the case artifacts placed in /shared (discover them first; ignore /shared/analysis and /shared/report). Follow the dfir-workflow skill end to end: triage, acquisition, per-domain analysis with the installed DFIR toolset, timeline correlation, and systematic cross-validation of every finding (findings-verification skill: no single-tool claims, benign alternatives ruled out). Write all intermediate outputs under /shared/analysis/ (one directory per tool) and log every command with its exact invocation in /shared/analysis/command-log.md so the report is reproducible. Finish by producing the final investigation report: copy /etc/dfir/report-template.typ to /shared/report/report.typ, fill it from the verified findings, and compile it with typst into /shared/report/report.pdf (verify the PDF has a page count above zero)."
       '';

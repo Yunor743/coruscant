@@ -43,7 +43,6 @@ const TEMPLATES: &[Template] = &[
         rel: "omo/agent/auth.json",
         vm_link: "/root/.omo/agent/auth.json",
         body: r#"{
-  // One entry per provider; "key" is the API key used by the omo agent.
   "openrouter": {
     "type": "api_key",
     "key": "PASTE_YOUR_OPENROUTER_KEY_HERE"
@@ -54,8 +53,6 @@ const TEMPLATES: &[Template] = &[
         rel: "omo/agent/models.json",
         vm_link: "/root/.omo/agent/models.json",
         body: r#"{
-  // Custom providers: baseUrl (OpenAI-compatible endpoints), models.
-  // The example below points at a self-hosted endpoint - edit or delete it.
   "providers": {
     "my-provider": {
       "name": "My Provider",
@@ -72,7 +69,6 @@ const TEMPLATES: &[Template] = &[
         rel: "omo/agent/settings.json",
         vm_link: "/root/.omo/agent/settings.json",
         body: r#"{
-  // Default model for the omo agent, as <provider>/<model-id>.
   "defaultModel": "my-provider/my-model",
   "defaultThinkingLevel": "medium"
 }"#,

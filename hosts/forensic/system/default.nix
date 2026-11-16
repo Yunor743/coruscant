@@ -65,7 +65,11 @@
   systemd.services.harness-config-link = {
     description = "Link harness provider configs from the secrets share";
     wantedBy = [ "multi-user.target" ];
-    after = [ "local-fs.target" ];
+    # After home-manager activation too: home-manager writes its own
+    # dotfiles (opencode.jsonc, ...) and refuses to clobber pre-existing
+    # files - the secrets links must be applied AFTER it, overriding the
+    # baked ones when the user provided overrides.
+    after = [ "local-fs.target" "home-manager-root.service" ];
     serviceConfig.Type = "oneshot";
     script = ''
       if [ ! -d /mnt/secrets ]; then
@@ -79,6 +83,14 @@
         done
         [ -f /mnt/secrets/omo/omo.jsonc ] && \
           ln -sfn /mnt/secrets/omo/omo.jsonc /root/.omo/omo.jsonc
+      fi
+      # When no omo auth.json is provided, fall back to the opencode one:
+      # both use the identical {"provider": {"type": "api_key", ...}}
+      # schema, so one credential file feeds both harnesses. omo setup then
+      # only has to import the providers/models from opencode.jsonc.
+      if [ ! -e /root/.omo/agent/auth.json ] && [ -f /mnt/secrets/opencode/auth.json ]; then
+        mkdir -p /root/.omo/agent
+        ln -sfn /mnt/secrets/opencode/auth.json /root/.omo/agent/auth.json
       fi
       if [ -d /mnt/secrets/opencode ]; then
         mkdir -p /root/.local/share/opencode /root/.config/opencode
