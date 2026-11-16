@@ -193,6 +193,21 @@
                 "-smp" \
                 "''${CPU_N}" \
                 > "$ARGS_FILE"
+
+              # Optional read-only secrets share: harness provider configs
+              # (omo / opencode: API keys, base URLs, model settings). Opt-in
+              # via CORUSCANT_SECRETS_DIR; injected only when the directory
+              # exists so the default stays credential-less.
+              SECRETS_DIR="''${CORUSCANT_SECRETS_DIR:-$HOME/.coruscant-secrets}"
+              if [ -d "$SECRETS_DIR" ]; then
+                printf '%s\n' \
+                  "-fsdev" \
+                  "local,id=fs2,path=''${SECRETS_DIR},security_model=none,readonly=true" \
+                  "-device" \
+                  "virtio-9p-device,fsdev=fs2,mount_tag=host-secrets" \
+                  >> "$ARGS_FILE"
+                echo "[coruscant] secrets share injected from $SECRETS_DIR (read-only)" >&2
+              fi
               export CORUSCANT_EXTRA_ARGS_FILE="$ARGS_FILE"
               LOG="$RUN_ROOT/boot.log"
 

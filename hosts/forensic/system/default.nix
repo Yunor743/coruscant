@@ -42,6 +42,55 @@
     ];
   };
 
+  # Optional read-only secrets share injected by the runner when
+  # $CORUSCANT_SECRETS_DIR (default ~/.coruscant-secrets) exists on the host.
+  # nofail keeps the boot healthy when the runner did not inject it (then the
+  # VM stays credential-less).
+  fileSystems."/mnt/secrets" = {
+    device = "host-secrets";
+    fsType = "9p";
+    options = [
+      "trans=virtio"
+      "version=9p2000.L"
+      "msize=65536"
+      "ro"
+      "nofail"
+      "x-systemd.mount-timeout=10"
+      "x-systemd.after=systemd-modules-load.service"
+    ];
+  };
+
+  # Link harness provider configs from the secrets share into root's home
+  # (/root is ephemeral: the symlinks must be recreated every boot).
+  systemd.services.harness-config-link = {
+    description = "Link harness provider configs from the secrets share";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "local-fs.target" ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      if [ ! -d /mnt/secrets ]; then
+        echo "harness-config-link: no secrets share, staying credential-less"
+        exit 0
+      fi
+      if [ -d /mnt/secrets/omo ]; then
+        mkdir -p /root/.omo/agent
+        for f in /mnt/secrets/omo/agent/*; do
+          [ -e "$f" ] && ln -sfn "$f" "/root/.omo/agent/$(basename "$f")"
+        done
+        [ -f /mnt/secrets/omo/omo.jsonc ] && \
+          ln -sfn /mnt/secrets/omo/omo.jsonc /root/.omo/omo.jsonc
+      fi
+      if [ -d /mnt/secrets/opencode ]; then
+        mkdir -p /root/.local/share/opencode /root/.config/opencode
+        [ -f /mnt/secrets/opencode/auth.json ] && \
+          ln -sfn /mnt/secrets/opencode/auth.json /root/.local/share/opencode/auth.json
+        [ -f /mnt/secrets/opencode/opencode.jsonc ] && \
+          ln -sfn /mnt/secrets/opencode/opencode.jsonc /root/.config/opencode/opencode.jsonc
+      fi
+      echo "harness-config-link: provider configs linked"
+    '';
+  };
+
   nix = {
     settings = {
       experimental-features = [ "nix-command" "flakes" ];
