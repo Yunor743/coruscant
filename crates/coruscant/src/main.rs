@@ -40,54 +40,9 @@ struct Template {
 
 const TEMPLATES: &[Template] = &[
     Template {
-        rel: "omo/agent/auth.json",
-        vm_link: "/root/.omo/agent/auth.json",
-        body: r#"{
-  "openrouter": {
-    "type": "api_key",
-    "key": "PASTE_YOUR_OPENROUTER_KEY_HERE"
-  }
-}"#,
-    },
-    Template {
-        rel: "omo/agent/models.json",
-        vm_link: "/root/.omo/agent/models.json",
-        body: r#"{
-  "providers": {
-    "my-provider": {
-      "name": "My Provider",
-      "baseUrl": "http://127.0.0.1:8080/v1",
-      "api": "openai-completions",
-      "models": [
-        { "id": "my-model", "name": "My Model" }
-      ]
-    }
-  }
-}"#,
-    },
-    Template {
-        rel: "omo/agent/settings.json",
-        vm_link: "/root/.omo/agent/settings.json",
-        body: r#"{
-  "defaultModel": "my-provider/my-model",
-  "defaultThinkingLevel": "medium"
-}"#,
-    },
-    Template {
-        rel: "omo/omo.jsonc",
-        vm_link: "/root/.omo/omo.jsonc",
-        body: r#"{
-  // omo orchestrator mapping: main agent + delegated agents/categories.
-  // The example pins everything on the provider defined in agent/models.json.
-  "model_profile": "my-provider/my-model",
-  "telemetry": false
-}"#,
-    },
-    Template {
         rel: "opencode/auth.json",
-        vm_link: "/root/.local/share/opencode/auth.json",
+        vm_link: "/root/.local/share/opencode/auth.json (+ /root/.omo/agent/auth.json)",
         body: r#"{
-  // API keys for the opencode harness (interactive collaboration).
   "openrouter": {
     "type": "api_key",
     "key": "PASTE_YOUR_OPENROUTER_KEY_HERE"
@@ -98,9 +53,9 @@ const TEMPLATES: &[Template] = &[
         rel: "opencode/opencode.jsonc",
         vm_link: "/root/.config/opencode/opencode.jsonc",
         body: r#"{
-  // OPTIONAL full override of the opencode config baked into the image
-  // (hosts/forensic/home/root/dotfiles/opencode/opencode.jsonc).
-  // Keep "plugin": ["oh-my-openagent"] and the herdr flow when editing.
+  // This file is the single source of truth: the omo orchestrator is synced
+  // from it at every dfir-autonomous launch (providers, base URLs, models
+  // and API keys are imported from here).
   "$schema": "https://opencode.ai/config.json",
   "model": "my-provider/my-model",
   "provider": {
@@ -118,6 +73,45 @@ const TEMPLATES: &[Template] = &[
 }"#,
     },
 ];
+
+// omo customization is OPTIONAL: example files (never linked - only
+// omo/agent/* and omo/omo.jsonc are consumed by harness-config-link).
+const OMO_EXAMPLES: &[(&str, &str)] = &[
+    ("omo/examples/auth.json.example", r#"{
+  "openrouter": {
+    "type": "api_key",
+    "key": "PASTE_YOUR_OPENROUTER_KEY_HERE"
+  }
+}"#),
+    ("omo/examples/models.json.example", r#"{
+  "providers": {
+    "my-provider": {
+      "name": "My Provider",
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "api": "openai-completions",
+      "models": [
+        { "id": "my-model", "name": "My Model" }
+      ]
+    }
+  }
+}"#),
+    ("omo/examples/omo.jsonc.example", r#"{
+  // Optional custom routing for the omo orchestrator (agents/categories).
+  // Copy to omo/omo.jsonc (and the two files above to omo/agent/ without
+  // the .example suffix) ONLY if you want different settings from opencode.
+  "model_profile": "my-provider/my-model"
+}"#),
+];
+
+// legacy placeholder files (from older inits) that would shadow the
+// opencode-derived omo config if left in place
+const STALE_OMO_FILES: &[&str] = &[
+    "omo/agent/auth.json",
+    "omo/agent/models.json",
+    "omo/agent/settings.json",
+    "omo/omo.jsonc",
+];
+
 
 fn config_dir() -> PathBuf {
     match env::var("CORUSCANT_SECRETS_DIR") {
@@ -155,6 +149,31 @@ fn cmd_init() {
         }
         created += 1;
         println!("created  {}", path.display());
+    }
+
+    for (rel, body) in OMO_EXAMPLES {
+        let path = dir.join(rel);
+        if path.exists() {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if fs::write(&path, body).is_ok() {
+            println!("example  {}", path.display());
+        }
+    }
+
+    for rel in STALE_OMO_FILES {
+        let path = dir.join(rel);
+        if path.exists() {
+            println!(
+                "warning  {} still exists from an older init: omo syncs from the
+           opencode config now, so this file shadows it - delete it unless
+           you deliberately customized it",
+                path.display()
+            );
+        }
     }
 
     println!();
@@ -217,6 +236,12 @@ fn cmd_status() {
         }
         let marker = if present { "linked as " } else { "would link " };
         println!("             {} {}", marker, template.vm_link);
+    }
+    for (rel, _) in OMO_EXAMPLES {
+        let path = dir.join(rel);
+        if path.exists() {
+            println!("  example  {} (copy without .example to omo/agent/ to customize omo)", path.display());
+        }
     }
     if any_present {
         println!(
