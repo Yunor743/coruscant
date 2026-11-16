@@ -63,6 +63,9 @@ orchestrator** (oh-my-openagent, telemetry disabled):
 
 ```bash
 nix run .#forensic -- dfir-autonomous "analyse the case artifacts in /shared and write the typst report to /shared/report"
+# no mission? dfir-autonomous runs a default end-to-end DFIR investigation
+# (triage -> analysis -> cross-validated findings -> typst report in /shared/report)
+nix run .#forensic -- dfir-autonomous
 ```
 
 Interactive collaboration stays on `opencode` + herdr (no command after `nix run .#forensic`).
