@@ -98,10 +98,10 @@ const OMO_EXAMPLES: &[(&str, &str)] = &[
     ("omo/examples/omo.jsonc.example", r#"{
   // https://raw.githubusercontent.com/code-yeongyu/oh-my-openagent/dev/assets/omo.schema.json
 
-  // Pin du main agent sur GLM 5.3 Flash via OpenRouter
+  // Main agent pinned to GLM 5.3 Flash via OpenRouter
   "model_profile": "openrouter/z-ai/glm-5.3-flash",
 
-  // Agents curatés et reviewers : tout sous GLM 5.3 Flash
+  // Curated agents and reviewers: all on GLM 5.3 Flash
   "agents": {
     "explore":                  { "model": "openrouter/z-ai/glm-5.3-flash" },
     "librarian":                { "model": "openrouter/z-ai/glm-5.3-flash" },
@@ -110,7 +110,7 @@ const OMO_EXAMPLES: &[(&str, &str)] = &[
     "omo-native-code-reviewer": { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "high" }
   },
 
-  // Catégories de délégation : toutes sous GLM 5.3 Flash
+  // Delegation categories: all on GLM 5.3 Flash
   "categories": {
     "architect":          { "model": "openrouter/z-ai/glm-5.3-flash", "reasoning": "max" },
     "visual-engineering": { "model": "openrouter/z-ai/glm-5.3-flash" },
@@ -124,11 +124,11 @@ const OMO_EXAMPLES: &[(&str, &str)] = &[
     "writing":            { "model": "openrouter/z-ai/glm-5.3-flash" }
   },
 
-  // Sidecars mémoire : Kibitzer (recall), reflection et facts extraction sous GLM 5.3 Flash aussi
+  // Memory sidecars: Kibitzer (recall), reflection and facts extraction on GLM 5.3 Flash too
   "memory": {
     "reflection": { "category": "architect" },
     "facts":      { "model": "openrouter/z-ai/glm-5.3-flash" }
-    // recall n'a pas de champ model : il suit sa category ("quick") qui pointe déjà sur glm-5.3-flash.
+    // recall has no model field: it follows its category ("quick"), already on glm-5.3-flash.
   },
   "_migrations": [
     "2026-08-reasoning-unification"
