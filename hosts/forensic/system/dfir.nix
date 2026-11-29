@@ -80,33 +80,6 @@
     dissect-squashfs
     dissect-xfs
   ]);
-  # sigma-cli is only packaged on the default python (3.14) where one of its
-  # pysigma pipelines fails its metadata check; pin it on python3.12 instead,
-  # as a standalone app carrying its pipelines in the runtime closure.
-  sigmaCli = pkgs.python312Packages.buildPythonApplication rec {
-    pname = "sigma-cli";
-    version = "3.1.0";
-    pyproject = true;
-    src = pkgs.fetchPypi {
-      pname = "sigma_cli";  # PyPI sdist path uses the underscore spelling
-      inherit version;
-      hash = "sha256-6H5PJBswnoT2f7OKp2jd1tkR+Q4GHIhcCqFqbct/utc=";
-    };
-    nativeBuildInputs = [ pkgs.python312Packages.poetry-core ];
-    # nixpkgs 2fcb964's pythonMetadataCheckPhase fails for these pipelines even
-    # though the packages build and import fine; the phase is a packaging
-    # meta-check, disabled here, sigma is functionally verified in the VM.
-    pysigma-pipeline-sysmon' = pkgs.python312Packages.pysigma-pipeline-sysmon.overridePythonAttrs (o: {
-      pythonMetadataCheckPhase = "echo 'metadata check disabled'";
-    });
-    pysigma-pipeline-crowdstrike' = pkgs.python312Packages.pysigma-pipeline-crowdstrike.overridePythonAttrs (o: {
-      pythonMetadataCheckPhase = "echo 'metadata check disabled'";
-    });
-    propagatedBuildInputs = with pkgs.python312Packages; [
-      click colorama prettytable pysigma pysigma-pipeline-sysmon' pysigma-pipeline-crowdstrike'
-    ];
-  };
-
 in {
   # The typst report template, referenced by the guest AGENTS.md and the
   # dfir-report skill, is installed system-wide at /etc/dfir/.
@@ -125,6 +98,7 @@ in {
       # --- memory
       volatility3
       # --- logs / detection
+      sigma-cli
       chainsaw
       evtx
       yara
@@ -162,7 +136,6 @@ in {
       dfir-inventory
       oleEnv
       dissectEnv
-      sigmaCli
       mobsf
       p1.hayabusa
       p1.kunai

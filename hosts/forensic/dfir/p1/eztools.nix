@@ -44,9 +44,15 @@ let
   dotnet = dotnetCorePackages.runtime_10_0;
 
   # Downloaded at eval time by the nix CLI (impure), cached and revalidated.
-  fetchZip = name: builtins.fetchurl {
-    url = "https://download.ericzimmermanstools.com/net/${name}.zip";
-  };
+  # builtins.currentSystem only exists in impure mode: fail with an actionable
+  # message instead of nix's bare "fetchurl requires a 'sha256' argument".
+  fetchZip = name:
+    if !(builtins ? currentSystem) then
+      throw "coruscant forensic: EZ Tools are fetched without a hash (mutable upstream URLs); evaluate with --impure, e.g. `nix run --impure github:Yunor743/coruscant#forensic`"
+    else
+      builtins.fetchurl {
+        url = "https://download.ericzimmermanstools.com/net/${name}.zip";
+      };
 
   # CLI tools only (GUI tools like RegistryExplorer/MFTExplorer are excluded).
   tools = [

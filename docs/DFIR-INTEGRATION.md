@@ -86,9 +86,8 @@ Sources: nixpkgs packages (preferred) and custom derivations
   refuses to start until the nixpkgs node bump lands.
 - **autopsy**: packaged; it is a GUI tool (needs a display) - the CLI forensic
   work is covered by The Sleuth Kit (`fls`, `mmls`, `icat`, ...).
-- **sigma-cli**: pinned on python3.12 (`hosts/forensic/system/dfir.nix`) because
-  one of its pysigma pipelines fails nixpkgs' pythonMetadataCheckPhase on the
-  default python 3.14; functionally verified in the VM.
+- **sigma-cli**: nixpkgs package (4.x, python 3.14) with its pysigma backends
+  and pipelines (sysmon, windows, crowdstrike, splunk, elasticsearch, ...).
 - **Zircolite**: needs pyroaring >= 1.1.0 (nixpkgs has 1.0.4); pyroaring 1.2.0
   is built as a private dependency in `hosts/forensic/dfir/p2/zircolite.nix`.
 - **peepdf**: built on python3.12 (`future >= 1.0` refuses python 3.14).
