@@ -16,10 +16,25 @@
 #   dotnet <dll> "$@"
 # Data folders shipped inside the zips (e.g. RECmd/BatchExamples,
 # EvtxECmd/Maps) are preserved next to the DLL so tools find them.
+#
+# NOTE on hashes: upstream re-publishes the SAME URL (net/<Tool>.zip) on every
+# tool release and publishes no checksums or versioned URLs, so pinning a
+# sha256 here breaks the build every time upstream updates (fetchurl without a
+# hash is not an option either: it still builds a fixed-output derivation with
+# a dummy sha256 that fails on any real content, and sandbox-free/ca-derivation
+# workarounds all require host nix.conf changes, which this flake must not
+# need). The zips are therefore fetched with builtins.fetchurl WITHOUT a hash,
+# at EVALUATION time (the nix CLI downloads them, not the sandboxed builder):
+# nix caches the download and revalidates it (tarball-ttl), so the build never
+# breaks when upstream refreshes the binaries and picks the newest release up.
+# Consequence: evaluating the forensic host needs --impure (pure eval rejects
+# hashless fetches):
+#   nix run --impure github:Yunor743/coruscant#forensic
+# Bit-level reproducibility is traded for maintenance-free builds, the right
+# trade-off for mutable, closed-source, unfreeRedistributable binaries.
 {
   lib,
   stdenvNoCC,
-  fetchurl,
   unzip,
   makeWrapper,
   dotnetCorePackages,
@@ -28,34 +43,36 @@
 let
   dotnet = dotnetCorePackages.runtime_10_0;
 
-  # CLI tools only (GUI tools like RegistryExplorer/MFTExplorer are excluded).
-  tools = {
-    AmcacheParser = "sha256-3WDP4l81YO5IeOuGTiZjA4VetmCtqaOiZb+QYksPSBo=";
-    AppCompatCacheParser = "sha256-pnBRVq0W0zFjyth2dLa0yM7+aAFdtxG64VNyAHMmLOk=";
-    bstrings = "sha256-AB70AwoiPnSmknRZCEB5BQ+Xi6oalxmcKIBHuT0iXHc=";
-    EvtxECmd = "sha256-79Wz35pSb61+LypiiRH224BVPj4EaMrvj56aSZJstdA=";
-    JLECmd = "sha256-WGe5ED5m7hYM6eTpO1sM0Vrjdmg6iVA8s/ldL9ws1uI=";
-    LECmd = "sha256-79hbpmlKSquJEhZT16VRL1RAZEjqvHtWnTZO2ffbLyo=";
-    MFTECmd = "sha256-85DOkHf5a880Vhp1yCkz8hQD+j5f2km8tzml3afN3Uc=";
-    PECmd = "sha256-nnHIUpD1GK9T25koVSwjRKEwyYS/RFHg7BWOXC+A8QU=";
-    RBCmd = "sha256-4IQgRA59gdpKoPhXSMq1TD8tT6z/f/449DvKyEsxyjs=";
-    RecentFileCacheParser = "sha256-S34bt8ZO5mjeNNtHIsNdPoNeeCK4pQpYYZl8srdGJyM=";
-    RECmd = "sha256-3N8y9bdXM8WnzW2fyXVyyEZrEc25z7Tqp9VkFsbh2uk=";
-    rla = "sha256-2AmizzBU5QPYTL+yZZdD+DZCkt0Ht93U4pa9SjLvoKo=";
-    SBECmd = "sha256-rrZkt0FrLVJ7ori53yGdgA5m5SNHh7NfB4ZDYKJhuEE=";
-    SrumECmd = "sha256-EMNqrkXlvoVgcOGSRT/8t6OPdcrLinSip3CFuRknGB4=";
-    SumECmd = "sha256-IcRIg/GRCKrPSequsG/f26aKMCiQzPWkZctv4li2W0M=";
-    VSCMount = "sha256-L9n4w+Ljj25uuJmOqe4sIIw/P1xnQUZ752gyaO5xWso=";
-    WxTCmd = "sha256-CgwFXuRnvWgA5DAN3ltlDyjBHnRHIFNE/Tu80AgyvA4=";
-    iisGeolocate = "sha256-VnSgvhOFLd+/uLGIAoUQZUvjd3KFlwZsBNe5udK+FFA=";
+  # Downloaded at eval time by the nix CLI (impure), cached and revalidated.
+  fetchZip = name: builtins.fetchurl {
+    url = "https://download.ericzimmermanstools.com/net/${name}.zip";
   };
 
-  installTool = name: hash: ''
+  # CLI tools only (GUI tools like RegistryExplorer/MFTExplorer are excluded).
+  tools = [
+    "AmcacheParser"
+    "AppCompatCacheParser"
+    "bstrings"
+    "EvtxECmd"
+    "JLECmd"
+    "LECmd"
+    "MFTECmd"
+    "PECmd"
+    "RBCmd"
+    "RecentFileCacheParser"
+    "RECmd"
+    "rla"
+    "SBECmd"
+    "SrumECmd"
+    "SumECmd"
+    "VSCMount"
+    "WxTCmd"
+    "iisGeolocate"
+  ];
+
+  installTool = name: ''
     tmp=$(mktemp -d)
-    unzip -q -o ${fetchurl {
-      url = "https://download.ericzimmermanstools.com/net/${name}.zip";
-      inherit hash;
-    }} -d $tmp
+    unzip -q -o ${fetchZip name} -d $tmp
     # some zips have a single top-level directory (e.g. RECmd/, EvtxeCmd/)
     if [ -d "$tmp"/* ]; then
       tmp=$(echo $tmp/*)
@@ -69,7 +86,7 @@ let
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "eztools";
-  version = "2026-10-29";
+  version = "2026-11-29";
 
   nativeBuildInputs = [
     unzip
@@ -83,7 +100,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
     mkdir -p $out/bin $out/lib/eztools
-  '' + lib.concatStrings (lib.mapAttrsToList installTool tools) + ''
+  '' + lib.concatStrings (map installTool tools) + ''
     runHook postInstall
   '';
 

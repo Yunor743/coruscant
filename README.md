@@ -9,7 +9,7 @@ A framework providing sandboxed & autonomous AI Agents that collaborate with hum
 |---|---|---|---|
 | `research` | `nix run .#research` | read-write | Human-augmented analysis with an AI collaborator (herdr) |
 | `reverse` | `nix run .#reverse` | read-only | Autonomous code review / RE on the shared project |
-| `forensic` | `nix run .#forensic` | read-write | **DFIR workstation**: full forensic toolset (logs, memory, disk, timeline, network, mobile) + an autonomous analyst mode that reads the case artifacts from `/shared` and writes a typst investigation report back to `/shared` (see `docs/DFIR-INTEGRATION.md` for the tool inventory) |
+| `forensic` | `nix run --impure .#forensic` | read-write | **DFIR workstation**: full forensic toolset (logs, memory, disk, timeline, network, mobile) + an autonomous analyst mode that reads the case artifacts from `/shared` and writes a typst investigation report back to `/shared` (see `docs/DFIR-INTEGRATION.md` for the tool inventory) |
 
 ## Features
 - Sandboxing using [microvm.nix](https://github.com/microvm-nix/microvm.nix)
@@ -38,8 +38,13 @@ nix run github:Yunor743/coruscant#reverse
 For the DFIR variant:
 
 ```bash
-nix run github:Yunor743/coruscant#forensic
+nix run --impure github:Yunor743/coruscant#forensic
 ```
+
+`--impure` is required for `forensic` only: the EZ Tools zips are re-published
+upstream under the same URLs with no checksums, so they are fetched without a
+hash at evaluation time (see `hosts/forensic/dfir/p1/eztools.nix`). `research`
+and `reverse` stay pure.
 
 ### On others *nix distros
 
@@ -73,13 +78,13 @@ On the forensic host the default autonomous harness is the **omo standalone
 orchestrator** (oh-my-openagent, telemetry disabled):
 
 ```bash
-nix run .#forensic -- dfir-autonomous "analyse the case artifacts in /shared and write the typst report to /shared/report"
+nix run --impure .#forensic -- dfir-autonomous "analyse the case artifacts in /shared and write the typst report to /shared/report"
 # no mission? dfir-autonomous runs a default end-to-end DFIR investigation
 # (triage -> analysis -> cross-validated findings -> typst report in /shared/report)
-nix run .#forensic -- dfir-autonomous
+nix run --impure .#forensic -- dfir-autonomous
 ```
 
-Interactive collaboration stays on `opencode` + herdr (no command after `nix run .#forensic`).
+Interactive collaboration stays on `opencode` + herdr (no command after `nix run --impure .#forensic`).
 
 #### Provider configuration (API keys / base URLs)
 
@@ -101,7 +106,7 @@ CLI, fill in your keys, and run - the directory is mounted **read-only** at
 ```bash
 nix run .#            # coruscant CLI (default app)
 nix run .#coruscant   # same, explicit
-nix run .#forensic -- dfir-autonomous   # no CORUSCANT_SECRETS_DIR needed once ~/.coruscant exists
+nix run --impure .#forensic -- dfir-autonomous   # no CORUSCANT_SECRETS_DIR needed once ~/.coruscant exists
 ```
 Override the location with `CORUSCANT_SECRETS_DIR`. Without the directory the
 runner injects nothing and the VM boots credential-less.
