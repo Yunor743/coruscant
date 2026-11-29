@@ -1,5 +1,4 @@
 {
-  lib,
   ...
 }: {
 
@@ -37,14 +36,5 @@
 
     shares = [];
   };
-
-  # No udev hardware database: a headless virtio MicroVM has no use for its
-  # keyboard/mouse/sensor quirks, and building hwdb.bin (systemd-hwdb
-  # --root=$PWD update) fails with EACCES in some hosts' build sandboxes
-  # ("Failed to chase and open directory '/buildetc/udev/hwdb.d'"),
-  # whatever the systemd version. Dropping it removes that derivation from
-  # the closure; NixOS does not ship systemd-hwdb-update.service, so nothing
-  # regenerates it at boot.
-  environment.etc."udev/hwdb.bin".enable = lib.mkForce false;
 
 }
