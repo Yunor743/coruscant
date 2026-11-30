@@ -81,6 +81,15 @@
               # the command forwarded to the guest.
               CPU_SPEC=""
               RAM_SPEC=""
+              # --model=NAME: model to use on the host's model server
+              # (localhost:11434 in the guest), handed to the guest through
+              # /run/coruscant/model once SSH is up (consumed by forensic's
+              # dfir-autonomous).
+              MODEL_SPEC=""
+              # --api-key=KEY (or CORUSCANT_API_KEY, which keeps it out of shell
+              # history and ps): key for that model server, piped to the guest
+              # over ssh stdin into /run/coruscant/api-key, never printed.
+              API_KEY_SPEC="''${CORUSCANT_API_KEY:-}"
               REST=()
               while [ "$#" -gt 0 ]; do
                 case "$1" in
@@ -94,6 +103,16 @@
                   --ram)
                     if [ "$#" -lt 2 ]; then echo "[coruscant] --ram missing value" >&2; exit 1; fi
                     RAM_SPEC="$2"; shift 2 ;;
+                  --model=*)
+                    MODEL_SPEC="''${1#--model=}"; shift ;;
+                  --model)
+                    if [ "$#" -lt 2 ]; then echo "[coruscant] --model missing value" >&2; exit 1; fi
+                    MODEL_SPEC="$2"; shift 2 ;;
+                  --api-key=*)
+                    API_KEY_SPEC="''${1#--api-key=}"; shift ;;
+                  --api-key)
+                    if [ "$#" -lt 2 ]; then echo "[coruscant] --api-key missing value" >&2; exit 1; fi
+                    API_KEY_SPEC="$2"; shift 2 ;;
                   *)
                     REST+=("$1"); shift ;;
                 esac
@@ -268,6 +287,23 @@
                 echo "[coruscant] VM unreachable via SSH after 180s. Boot log:" >&2
                 cat "$LOG" >&2 || true
                 exit 1
+              fi
+
+              # A file (not an env var) so the choice reaches both the
+              # one-shot command and the interactive login; /run is a tmpfs.
+              if [ -n "$MODEL_SPEC" ]; then
+                sshpass -p "$PASSWORD" ssh -p "$SSH_PORT" \
+                  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                  -o LogLevel=ERROR \
+                  root@127.0.0.1 "mkdir -p /run/coruscant && printf %s $(printf '%q' "$MODEL_SPEC") > /run/coruscant/model"
+                echo "[coruscant] model: $MODEL_SPEC" >&2
+              fi
+              if [ -n "$API_KEY_SPEC" ]; then
+                printf %s "$API_KEY_SPEC" | sshpass -p "$PASSWORD" ssh -p "$SSH_PORT" \
+                  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                  -o LogLevel=ERROR \
+                  root@127.0.0.1 "mkdir -p /run/coruscant && umask 077 && cat > /run/coruscant/api-key"
+                echo "[coruscant] api key injected (/run/coruscant/api-key)" >&2
               fi
 
               if [ "$#" -eq 0 ]; then

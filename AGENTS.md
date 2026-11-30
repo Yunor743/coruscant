@@ -31,6 +31,7 @@ nix run .#research -- ls /shared
 # resource overrides (consumed by the runner, not passed to the guest)
 nix run .#research -- --cpu=2 --ram=2048 ls /shared   # RAM in MB
 nix run .#reverse  -- --cpu=8 --ram=16g opencode run "…"   # or Ng
+nix run --impure .#forensic -- --model=qwen3.8:27b dfir-autonomous   # model on host:11434
 ```
 
 Defaults: **4 CPUs / 8192 MB RAM**. `--cpu` ∈ [1,64] integer; `--ram` ≥ 512 MB
@@ -57,7 +58,7 @@ emergency mode — expected, not a bug. The runner prints a warning when
 4. Exposes `apps.${system}.<name>` → `program = ${run}/bin/${name}`.
 
 The runner script is pure shell and does, in order:
-1. **Parse** `--cpu=`/`--ram=` (and also `--cpu N` / `--ram N`); removes them from `$@`.
+1. **Parse** `--cpu=`/`--ram=`/`--model=`/`--api-key=` (and the space-separated forms); removes them from `$@`.
 2. `mktemp` a per-run dir `$RUN_ROOT`; create a fresh ext4 **store overlay** image
    (10 GiB) — the guest's writable `/nix/.rw-store`.
 3. **Port allocation**: choose a free host port in `[2222,5000]` while holding an
@@ -121,6 +122,9 @@ Critical decisions baked into the image that you MUST understand before editing:
 - `hosts/<host>/home/root/...` = home-manager for root: `opencode` config
   (`dotfiles/opencode/opencode.jsonc`, default model `opencode/big-pickle`),
   `bash_profile` (cd /shared + herdr), packages (radare2, opencode, neovim, oh-my-opencode).
+- `hosts/common/host-port-forward.nix` (all hosts): `host-port-forward-11434`
+  socat relay, guest `127.0.0.1:11434` -> slirp `10.0.2.2:11434` (= host loopback),
+  so the host's model server (Ollama...) is `localhost:11434` in the guest.
 - `hosts/forensic/` additionally has:
   - `system/dfir.nix`: DFIR toolset wired into `environment.systemPackages`
     (nixpkgs packages + custom derivations from `hosts/forensic/dfir/`).
@@ -173,6 +177,24 @@ Critical decisions baked into the image that you MUST understand before editing:
   `harness-config-link` service symlinks the omo/opencode provider configs into
   `/root`. `/root` is ephemeral - the links are recreated every boot. Without
   the directory nothing is injected (credential-less default).
+- **Host port 11434 is relayed guest-side** (socat to slirp's `10.0.2.2`), not
+  via `hostfwd` (that is host->guest only). `dfir-autonomous` writes
+  `/root/.omo/{omo.jsonc,agent/models.json,agent/settings.json}` for a `local`
+  provider on it (placeholder `apiKey`: omo hides providers without
+  credentials) unless the user linked their own omo config - detection runs
+  BEFORE `omo setup`, which writes into `~/.omo` itself.
+  `--model=NAME` is written by the runner (one extra ssh once SSH is up) to
+  `/run/coruscant/model` - a file, so it reaches one-shot AND interactive runs;
+  it beats the user omo config. No `--model`: first model of `/v1/models`.
+  `--api-key=KEY` / `CORUSCANT_API_KEY` (host env) -> `/run/coruscant/api-key`,
+  piped over ssh STDIN (never an argv, never printed); used as Bearer for
+  `/v1/models` and as the omo `local` provider `apiKey` (else placeholder `local`).
+  The generated `settings.json` raises omo's request / stream-start / idle
+  timeouts (`retry.provider.timeoutMs`, `retry.provider.streamStartTimeoutMs`,
+  `httpIdleTimeoutMs`) and `compaction.summarizationMaxDurationMs` to the
+  30-min ceiling: with the 5-min defaults a slow local model aborts long
+  investigations ("The operation was aborted.") once the context reaches ~50k
+  tokens, and compaction is rejected so the context never shrinks.
 - **`forensic` needs `--impure`**: EZ Tools (`hosts/forensic/dfir/p1/eztools.nix`)
   are fetched with hashless `builtins.fetchurl` at eval time, because upstream
   re-publishes mutable URLs (`net/<Tool>.zip`) with no checksums - any pinned

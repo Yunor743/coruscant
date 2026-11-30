@@ -17,17 +17,105 @@
     inputs.omo-flake.packages.${system}.omo
     (pkgs.writeShellApplication {
       name = "dfir-autonomous";
-      runtimeInputs = [ (inputs.omo-flake.packages.${system}.omo) ];
+      runtimeInputs = [ (inputs.omo-flake.packages.${system}.omo) pkgs.curl pkgs.jq ];
       text = ''
         # Autonomous analyst entrypoint: run the omo standalone orchestrator
         # (print mode, telemetry off) over the case in /shared.
         export OMO_DISABLE_TELEMETRY=1
         export DO_NOT_TRACK=1
         cd /shared
+        # Model requested for this run: `nix run ... -- --model=NAME` (the
+        # runner writes /run/coruscant/model), or CORUSCANT_MODEL by hand.
+        requested="''${CORUSCANT_MODEL:-}"
+        if [ -z "$requested" ] && [ -s /run/coruscant/model ]; then
+          requested="$(cat /run/coruscant/model)"
+        fi
+        # API key for that server: `--api-key=KEY` / CORUSCANT_API_KEY on the
+        # host (runner -> /run/coruscant/api-key), or CORUSCANT_API_KEY here.
+        api_key="''${CORUSCANT_API_KEY:-}"
+        if [ -z "$api_key" ] && [ -s /run/coruscant/api-key ]; then
+          api_key="$(cat /run/coruscant/api-key)"
+        fi
+        auth=()
+        [ -n "$api_key" ] && auth=(-H "Authorization: Bearer $api_key")
+        # Otherwise a user omo config (linked from ~/.coruscant/omo by
+        # harness-config-link) wins; detect it BEFORE omo setup, which may
+        # write its own files into ~/.omo.
+        user_omo_config=0
+        if [ -z "$requested" ] && { [ -e /root/.omo/omo.jsonc ] || [ -e /root/.omo/agent/models.json ]; }; then
+          user_omo_config=1
+        fi
         # Sync omo from the opencode config when only opencode/{auth.json,
         # opencode.jsonc} is provided: omo setup imports providers, API keys
         # and skills from the OpenCode setup into omo's agent config.
         omo setup --yes >/dev/null 2>&1 || true
+        # Without a user config, point EVERY omo agent at the host's model
+        # server (localhost:11434, relayed by host-port-forward-11434): the
+        # requested model, else the first id of /v1/models; all ids are
+        # declared so they can be switched by hand.
+        if [ "$user_omo_config" -eq 0 ]; then
+          models="$(curl -sf --max-time 5 "''${auth[@]}" http://127.0.0.1:11434/v1/models | jq -c '[.data[]?.id]' 2>/dev/null || echo '[]')"
+          if [ "$(jq 'length' <<<"$models")" -eq 0 ]; then
+            status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "''${auth[@]}" http://127.0.0.1:11434/v1/models || true)"
+            if [ "$status" = 401 ] || [ "$status" = 403 ]; then
+              echo "dfir-autonomous: the server on host:11434 rejected the API key (HTTP $status): pass --api-key=KEY or CORUSCANT_API_KEY" >&2
+              exit 1
+            fi
+            echo "dfir-autonomous: no model served on host:11434 (start ollama / your model server on the host, or provide ~/.coruscant/omo/)" >&2
+            exit 1
+          fi
+          if [ -n "$requested" ]; then
+            if ! jq -e --arg m "$requested" 'index($m) != null' <<<"$models" >/dev/null; then
+              echo "dfir-autonomous: model '$requested' is not served on host:11434 (served: $(jq -r 'join(", ")' <<<"$models"))" >&2
+              exit 1
+            fi
+            picked="$requested"
+          else
+            picked="$(jq -r '.[0]' <<<"$models")"
+          fi
+          # omo agents need tool calls. Ollama reports per-model capabilities
+          # on /api/show (other OpenAI-compatible servers don't: no check).
+          caps="$(curl -sf --max-time 5 "''${auth[@]}" http://127.0.0.1:11434/api/show -d "$(jq -nc --arg m "$picked" '{model: $m}')" | jq -c '.capabilities // empty' 2>/dev/null || true)"
+          if [ -n "$caps" ] && ! jq -e 'index("tools")' <<<"$caps" >/dev/null; then
+            echo "dfir-autonomous: warning: '$picked' does not advertise tool calls, pass --model=<name> to choose another" >&2
+          fi
+          model="local/$picked"
+          mkdir -p /root/.omo/agent
+          rm -f /root/.omo/agent/models.json /root/.omo/agent/settings.json /root/.omo/omo.jsonc
+          jq -n --argjson ids "$models" --arg key "''${api_key:-local}" '{providers: {local: {
+            name: "Host model server (11434)",
+            baseUrl: "http://127.0.0.1:11434/v1",
+            api: "openai-completions",
+            # omo only lists models whose provider has credentials: the given
+            # key, else a placeholder (local servers ignore it).
+            apiKey: $key,
+            models: [$ids[] | {id: ., name: .}]
+          }}}' > /root/.omo/agent/models.json
+          # Local servers are slow on big contexts: omo's 5-minute request /
+          # stream-start / idle timeouts abort the turn ("The operation was
+          # aborted") before the first token once the session reaches ~50k
+          # tokens, and the adaptive compaction budget (~3 min) rejects the
+          # summary, so the context never shrinks. Raise them all to omo's
+          # 30-minute ceiling.
+          jq -n --arg m "$model" '{
+            defaultModel: $m,
+            httpIdleTimeoutMs: 1800000,
+            retry: {provider: {timeoutMs: 1800000, streamStartTimeoutMs: 1800000}},
+            compaction: {summarizationMaxDurationMs: 1800000}
+          }' > /root/.omo/agent/settings.json
+          # Same agent/category/memory keys as the coruscant CLI's
+          # omo.jsonc.example (crates/coruscant/src/main.rs).
+          jq -n --arg m "$model" '{
+            model_profile: $m,
+            agents: (["explore", "librarian", "plan-consultant", "plan-reviewer", "omo-native-code-reviewer"]
+              | map({key: ., value: {model: $m}}) | from_entries),
+            categories: (["architect", "visual-engineering", "ultrabrain", "deep-low", "deep-high", "artistry",
+                "quick", "unspecified-low", "unspecified-high", "writing"]
+              | map({key: ., value: {model: $m}}) | from_entries),
+            memory: {reflection: {category: "architect"}, facts: {model: $m}}
+          }' > /root/.omo/omo.jsonc
+          echo "dfir-autonomous: all omo agents -> $model @ host:11434" >&2
+        fi
         if [ "$#" -gt 0 ]; then
           exec omo -p "$@"
         fi

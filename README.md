@@ -111,6 +111,34 @@ nix run --impure .#forensic -- dfir-autonomous   # no CORUSCANT_SECRETS_DIR need
 Override the location with `CORUSCANT_SECRETS_DIR`. Without the directory the
 runner injects nothing and the VM boots credential-less.
 
+#### Local models (port 11434)
+
+Every VM reaches the host's `127.0.0.1:11434` (Ollama, or any OpenAI-compatible
+server) as `localhost:11434`, automatically - nothing to configure. On
+`forensic`, `dfir-autonomous` points **every omo agent** (main profile, agents,
+categories, memory) at it and declares all served models. Model choice, in
+order: `--model=NAME` on the `nix run` line (must be served on 11434), then a
+user omo config in `~/.coruscant/omo/` (`omo.jsonc` or `agent/models.json`),
+then the first model of `/v1/models` (Ollama: the most recently pulled). With
+no model on 11434, `dfir-autonomous` exits with an explicit error; a model that
+does not advertise tool calls only gets a warning.
+The API key (`--api-key=KEY` or `CORUSCANT_API_KEY`) is sent as
+`Authorization: Bearer` to the server and set as the omo provider key; it is
+piped to the VM over ssh stdin (`/run/coruscant/api-key`, mode 600), never
+printed.
+omo's request and compaction timeouts are raised to 30 min for this local
+provider, so long investigations on a slow local model are not aborted.
+
+```bash
+nix run --impure .#forensic -- --model=qwen3.8:27b dfir-autonomous
+nix run --impure .#forensic -- --model qwen3.8:27b   # interactive: dfir-autonomous inside uses it too
+# model server behind a key: CORUSCANT_API_KEY keeps it out of shell history / ps
+CORUSCANT_API_KEY=sk-... nix run --impure .#forensic -- --model=my-model dfir-autonomous
+nix run --impure .#forensic -- --api-key=sk-... --model=my-model dfir-autonomous
+```
+Small models (≲ 14B) often emit tool calls as plain text: prefer a strong
+tool-calling model (e.g. qwen3 27B+).
+
 #### Resource overrides
 
 Tune the per-run VM resources with `--cpu=N` and `--ram=N` (MB, or `Ng`); these flags are removed from the command before it is forwarded to the guest. Defaults are 4 CPUs / 8192 MB RAM.
