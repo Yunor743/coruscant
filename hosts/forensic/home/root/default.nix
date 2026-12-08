@@ -176,7 +176,7 @@
           # Unused orchestration schemas consumed 18k tokens before any evidence.
           local tool_args=()
           if [ "''${user_omo_config:-1}" -eq 0 ]; then
-            tool_args=(--tools read,bash,edit,write,grep,find,ls)
+            tool_args=(--tools "read,bash,edit,write,grep,find,ls")
           fi
           while true; do
             rc=0
