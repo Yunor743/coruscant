@@ -137,6 +137,11 @@ Critical decisions baked into the image that you MUST understand before editing:
   - `dfir-autonomous` (home package): runs **omo standalone** (oh-my-openagent, telemetry off) as the DEFAULT autonomous harness; opencode remains the interactive/collaborative harness behind herdr.
   - `dfir-inventory` (system package): prints the per-tool integration report
     (tool / status / version / binary).
+  - `COLLECT.md` + `collect/{windows,linux,macos,mobile,kit-manifest}.md`:
+    acquisition-side procedure (build your own USB collection kit, collect on
+    the target, hand off to `/shared`). Documentation only: never commit
+    collection binaries (KAPE/DumpIt licences forbid redistribution);
+    versions and SHA-256 of the reference kit live in `kit-manifest.md`.
 
 ## Build / verify
 
@@ -183,6 +188,15 @@ Critical decisions baked into the image that you MUST understand before editing:
   provider on it (placeholder `apiKey`: omo hides providers without
   credentials) unless the user linked their own omo config - detection runs
   BEFORE `omo setup`, which writes into `~/.omo` itself.
+  The generated forensic provider uses `127.0.0.1:11435/v1`: HAProxy in
+  `hosts/forensic/system/default.nix` queues complete HTTP requests to host
+  `10.0.2.2:11434`, with `maxconn 1` and server connections closed after each
+  response. This includes SSE streams and prevents local inference batching
+  from exhausting VRAM (observed Strata batch OOM followed by BGEN slot errors).
+  Generated omo task concurrency is 1 and memory sidecars are disabled; case
+  notes remain on `/shared`. User configs retain their own settings. The raw
+  port 11434 relay remains available to other clients and is not serialized.
+  Validate the queue with `python3 tests/local-model-queue.py /path/to/haproxy`.
   `--model=NAME` is written by the runner (one extra ssh once SSH is up) to
   `/run/coruscant/model` - a file, so it reaches one-shot AND interactive runs;
   it beats the user omo config. No `--model`: first model of `/v1/models`.
@@ -195,6 +209,59 @@ Critical decisions baked into the image that you MUST understand before editing:
   30-min ceiling: with the 5-min defaults a slow local model aborts long
   investigations ("The operation was aborted.") once the context reaches ~50k
   tokens, and compaction is rejected so the context never shrinks.
+  `retry.provider.streamRetryTimeoutMs` (30 s liveness cap of the retry after a
+  stream timeout) is raised too and `keepAliveTimeoutMs` is disabled. Any
+  remaining failed request still makes omo abandon the session, so
+  `dfir-autonomous` resumes it (new omo session told to continue from
+  `/shared/analysis`) up to `CORUSCANT_MAX_RESUMES` (default 3) times until
+  `/shared/report/report.pdf` exists; omo logs are always copied to
+  `/shared/analysis/omo-logs/<UTC timestamp>/` (EXIT trap).
+  The default mission requires omo exit 0 and a newly written PDF validated with `pdfinfo`;
+  exit 0 without that report triggers a resume and exhausted retries fail.
+  Custom missions retain exit-status semantics. Later default launches inspect
+  existing analysis outputs before rerunning tools. Logs are also saved after
+  each attempt. `CORUSCANT_MAX_RESUMES` accepts integers from 0 to 999.
+  `home/root/supervise.py` runs each attempt in a transient systemd service;
+  stopping it kills the complete cgroup, including detached RPC workers.
+  Default missions resume with a focused instruction after 5400 seconds without
+  content changes in CASE.md, findings/, analysis/timeline.csv or report/.
+  `CORUSCANT_PROGRESS_TIMEOUT` is a guest variable (0 disables; custom missions
+  default to 0). Reads, logs and parser output alone do not reset this timer.
+  Four consecutive identical eval/bash/read/grep calls in a new session also
+  stop the attempt; descriptions are excluded from comparison. Explicit wait
+  tools are excluded. Default retries must draft and compile the report before
+  new exploration, preserving uncertainty instead of inventing findings.
+  After exhausted default retries with generated local configuration,
+  `report-snapshot.py` makes one tool-free model request over a bounded evidence
+  packet, validates source references, and renders escaped text with Typst.
+  Its output is `report/partial-report.pdf`, explicitly incomplete; the original
+  failure code is retained. It never replaces a completed `report.pdf`.
+  Exit 130/143 is an operator stop and must not trigger a retry.
+  `bounded-output.mjs` limits text returned to the model to 12,000 characters
+  per tool result and archives the full content in analysis/tool-output/.
+  It preserves tool errors and metadata. Test with `node tests/bounded-output.mjs`.
+  Generated local settings set `disabledBuiltinExtensions: ["codemode"]`.
+  The local runner uses a strict shell/file tool allowlist (bash, read, write,
+  edit, grep, find, ls), excluding delegation schemas that consumed 18k tokens.
+  This applies only to generated local config; user omo configs are unchanged.
+  Local model entries cap `contextWindow` at 49152 and `maxTokens` at 8192;
+  compaction reserves 8192 tokens and retains 4096 recent tokens. Four collect_2
+  attempts repeated successful calls around 48-56k tokens; earlier compaction
+  is being tested to avoid that range, not a claim that the model is fixed.
+  The initial omo prompt already uses about 27k tokens, so a 24k compaction
+  threshold would be below the fixed prompt itself.
+  Native bash/read/write/edit calls then work directly; repeatedly malformed
+  JavaScript wrappers caused actual collect_2 loops. Custom configs keep their
+  own tool settings. The guest includes nix-ld for omo's downloaded ELF helpers
+  and bubblewrap for components that need it.
+  For auto-configured Strata only (`/health` reports service=strata), model
+  samplingParams disable thinking so summaries have answer text; observed empty
+  compaction replies otherwise abort the session despite successful HTTP calls.
+  omo also kills an `eval` cell that exhausts its run budget and the kill
+  aborts the whole session (collect_2: `chainsaw hunt` over all EVTX in a
+  900 s cell). `dfir-autonomous` exports `SENPI_CODEMODE_RUN_BUDGET_SECONDS=14400`
+  and every mission (and the guest AGENTS.md, rule 5) tells the agent to run
+  long tools via bash in the background.
 - **`forensic` needs `--impure`**: EZ Tools (`hosts/forensic/dfir/p1/eztools.nix`)
   are fetched with hashless `builtins.fetchurl` at eval time, because upstream
   re-publishes mutable URLs (`net/<Tool>.zip`) with no checksums - any pinned

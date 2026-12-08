@@ -86,6 +86,16 @@ nix run --impure .#forensic -- dfir-autonomous
 
 Interactive collaboration stays on `opencode` + herdr (no command after `nix run --impure .#forensic`).
 
+#### Collecting the evidence (forensic)
+
+The forensic host analyses evidence; collecting it on the compromised
+Windows, Linux, macOS or mobile target is documented in
+[`hosts/forensic/COLLECT.md`](hosts/forensic/COLLECT.md): how to build your own
+USB collection kit from upstream releases (KAPE, DFIR-ORC, FastIR Artifacts,
+WinPmem, DumpIt, UAC, AVML, MVT/AndroidQF), the on-site procedure per
+platform, and how to hand the result to `/shared`. No collection binary is
+shipped in this repository.
+
 #### Provider configuration (API keys / base URLs)
 
 The VM is credential-less by default. To inject provider configuration for
@@ -116,7 +126,7 @@ runner injects nothing and the VM boots credential-less.
 Every VM reaches the host's `127.0.0.1:11434` (Ollama, or any OpenAI-compatible
 server) as `localhost:11434`, automatically - nothing to configure. On
 `forensic`, `dfir-autonomous` points **every omo agent** (main profile, agents,
-categories, memory) at it and declares all served models. Model choice, in
+categories) at it and declares all served models. Model choice, in
 order: `--model=NAME` on the `nix run` line (must be served on 11434), then a
 user omo config in `~/.coruscant/omo/` (`omo.jsonc` or `agent/models.json`),
 then the first model of `/v1/models` (Ollama: the most recently pulled). With
@@ -126,8 +136,52 @@ The API key (`--api-key=KEY` or `CORUSCANT_API_KEY`) is sent as
 `Authorization: Bearer` to the server and set as the omo provider key; it is
 piped to the VM over ssh stdin (`/run/coruscant/api-key`, mode 600), never
 printed.
+The generated local provider uses a guest HTTP queue on port 11435 to forward
+one complete generation at a time to host port 11434, including streamed replies.
+This avoids concurrent generations exhausting a small local server's VRAM.
+Only one delegated task runs at a time; background memory sidecars are disabled
+for this generated configuration. Durable case notes remain in `analysis/`.
+User-supplied omo configurations keep their own provider and concurrency settings.
 omo's request and compaction timeouts are raised to 30 min for this local
-provider, so long investigations on a slow local model are not aborted.
+provider to accommodate slow requests; individual requests can still fail.
+If a request still fails, `dfir-autonomous` resumes the investigation from
+`/shared/analysis` (up to 3 times, `CORUSCANT_MAX_RESUMES`) until the report
+exists, and always keeps omo's logs in `analysis/omo-logs/<timestamp>/`.
+The default mission also resumes when omo exits successfully without a new,
+readable PDF with at least one page. Success requires both omo exit 0 and that
+PDF. Exhausted retries return an error. Existing
+analysis outputs are inspected and reused on subsequent launches. Custom missions
+use omo's exit status, since they may not request a report.
+Default investigations also resume after 90 minutes without a change to
+`analysis/CASE.md`, `analysis/findings/`, `analysis/timeline.csv` or `report/`.
+Console chatter and repeated reads do not count as progress. The stalled attempt
+and its background processes are stopped together; the next attempt prioritizes
+written conclusions and a report that states any remaining limitations.
+Four consecutive identical eval/bash/read/grep calls also trigger a restart;
+explicit wait tools are excluded. Default retries must write and compile a
+report draft before further exploration, with missing checks clearly identified.
+If the default local-provider investigation exhausts its retries, a separate
+tool-free request produces `report/partial-report.pdf` from bounded evidence
+excerpts. It is explicitly marked incomplete, retains its evidence packet, and
+never overwrites `report.pdf` or changes the failed investigation's exit status.
+This fallback is not used for custom missions or user-supplied omo configurations.
+Set `CORUSCANT_PROGRESS_TIMEOUT` inside the guest to change this interval in
+seconds (0 disables it). Custom missions disable this check by default.
+Operator interrupts stop the run without triggering another attempt.
+Large tool responses are abbreviated to 12,000 characters in the model context;
+the complete response remains in `analysis/tool-output/` for targeted queries.
+Generated local-provider settings disable omo's codemode extension: shell and
+file tools are directly callable, avoiding JavaScript wrapper errors and loops.
+The generated local configuration runs a sequential analyst with shell and file
+tools (`bash`, `read`, `write`, `edit`, `grep`, `find`, `ls`), without delegation.
+User-provided omo configurations retain their own tool selection.
+The working context is capped at 49,152 tokens, with 8,192 reserved for output
+and 4,096 recent tokens retained during compaction. This brings summarization
+forward to about 40k tokens; raw forensic outputs remain on disk.
+User-supplied omo configurations retain their tool settings.
+When `/health` identifies Strata, the generated provider explicitly disables
+thinking (`reasoning_effort: none`): thinking-only compaction replies can contain
+no answer text, causing omo to abort. User-supplied providers are left unchanged.
 
 ```bash
 nix run --impure .#forensic -- --model=qwen3.8:27b dfir-autonomous

@@ -17,12 +17,18 @@
     inputs.omo-flake.packages.${system}.omo
     (pkgs.writeShellApplication {
       name = "dfir-autonomous";
-      runtimeInputs = [ (inputs.omo-flake.packages.${system}.omo) pkgs.curl pkgs.jq ];
+      runtimeInputs = [ (inputs.omo-flake.packages.${system}.omo) pkgs.curl pkgs.jq pkgs.poppler-utils pkgs.systemd pkgs.typst ];
       text = ''
         # Autonomous analyst entrypoint: run the omo standalone orchestrator
         # (print mode, telemetry off) over the case in /shared.
         export OMO_DISABLE_TELEMETRY=1
         export DO_NOT_TRACK=1
+        # omo kills an eval cell after its run budget (default 300 s, the
+        # agent picked 900 s on collect_2) and the kill aborts the whole
+        # session; chainsaw/hayabusa/plaso over a real collection run longer.
+        # Raise the default the agent sees, and tell it below to run long
+        # tools through bash in the background.
+        export SENPI_CODEMODE_RUN_BUDGET_SECONDS=14400
         cd /shared
         # Model requested for this run: `nix run ... -- --model=NAME` (the
         # runner writes /run/coruscant/model), or CORUSCANT_MODEL by hand.
@@ -80,53 +86,146 @@
             echo "dfir-autonomous: warning: '$picked' does not advertise tool calls, pass --model=<name> to choose another" >&2
           fi
           model="local/$picked"
+          sampling='{}'
+          # Strata otherwise enables thinking even for a non-reasoning model
+          # declaration. A thinking-only summary has content:null and omo aborts.
+          health="$(curl -sf --max-time 5 "''${auth[@]}" http://127.0.0.1:11434/health || true)"
+          if jq -e '.service == "strata"' <<<"$health" >/dev/null 2>&1; then
+            sampling='{"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}'
+          fi
           mkdir -p /root/.omo/agent
           rm -f /root/.omo/agent/models.json /root/.omo/agent/settings.json /root/.omo/omo.jsonc
-          jq -n --argjson ids "$models" --arg key "''${api_key:-local}" '{providers: {local: {
+          jq -n --argjson ids "$models" --argjson sampling "$sampling" --arg key "''${api_key:-local}" '{providers: {local: {
             name: "Host model server (11434)",
-            baseUrl: "http://127.0.0.1:11434/v1",
+            baseUrl: "http://127.0.0.1:11435/v1",
             api: "openai-completions",
             # omo only lists models whose provider has credentials: the given
             # key, else a placeholder (local servers ignore it).
             apiKey: $key,
-            models: [$ids[] | {id: ., name: .}]
+            # Bound working context rather than trusting the server maximum:
+            # collect_2 repeated successful calls around 48-56k tokens.
+            models: [$ids[] | {id: ., name: ., contextWindow: 49152,
+              maxTokens: 8192, samplingParams: $sampling}]
           }}}' > /root/.omo/agent/models.json
           # Local servers are slow on big contexts: omo's 5-minute request /
           # stream-start / idle timeouts abort the turn ("The operation was
           # aborted") before the first token once the session reaches ~50k
           # tokens, and the adaptive compaction budget (~3 min) rejects the
           # summary, so the context never shrinks. Raise them all to omo's
-          # 30-minute ceiling.
+          # 30-minute ceiling. Same for the 30 s liveness cap of the retry
+          # that follows a stream timeout (the retry re-sends the whole
+          # prompt), and drop the 15-min keep-alive-only cap (the 30-min
+          # start/idle bounds already limit a request).
           jq -n --arg m "$model" '{
             defaultModel: $m,
+            # Local models can use the native shell/file tools without writing
+            # a JavaScript wrapper for every command. This avoids repeated
+            # malformed eval cells and restores direct bash/write calls.
+            disabledBuiltinExtensions: ["codemode"],
             httpIdleTimeoutMs: 1800000,
-            retry: {provider: {timeoutMs: 1800000, streamStartTimeoutMs: 1800000}},
-            compaction: {summarizationMaxDurationMs: 1800000}
+            retry: {provider: {timeoutMs: 1800000, streamStartTimeoutMs: 1800000,
+              streamRetryTimeoutMs: 1800000, keepAliveTimeoutMs: 0}},
+            compaction: {reserveTokens: 8192, keepRecentTokens: 4096,
+              summarizationMaxDurationMs: 1800000}
           }' > /root/.omo/agent/settings.json
           # Same agent/category/memory keys as the coruscant CLI's
           # omo.jsonc.example (crates/coruscant/src/main.rs).
           jq -n --arg m "$model" '{
             model_profile: $m,
+            task: {default_concurrency: 1, global_concurrency: 1,
+              provider_concurrency: {local: 1}, team: {max_parallel_members: 1}},
             agents: (["explore", "librarian", "plan-consultant", "plan-reviewer", "omo-native-code-reviewer"]
               | map({key: ., value: {model: $m}}) | from_entries),
             categories: (["architect", "visual-engineering", "ultrabrain", "deep-low", "deep-high", "artistry",
                 "quick", "unspecified-low", "unspecified-high", "writing"]
               | map({key: ., value: {model: $m}}) | from_entries),
-            memory: {reflection: {category: "architect"}, facts: {model: $m}}
+            # Case notes on /shared are the durable investigation memory.
+            # Background reflection/facts/dream requests contend with the
+            # analyst on a single local inference slot.
+            memory: {enabled: false, reflection: {category: "architect"}, facts: {model: $m}}
           }' > /root/.omo/omo.jsonc
           echo "dfir-autonomous: all omo agents -> $model @ host:11434" >&2
         fi
+        # Keep omo's logs with the case, whatever the outcome, so an aborted
+        # run can be diagnosed from the host.
+        logs_dir="/shared/analysis/omo-logs/$(date -u +%Y%m%dT%H%M%SZ)"
+        # shellcheck disable=SC2329 # invoked by the EXIT trap
+        save_logs() {
+          mkdir -p "$logs_dir" && cp -r /root/.omo/agent/logs/. "$logs_dir/" 2>/dev/null || true
+          cp -r /root/.omo/agent/sessions "$logs_dir/" 2>/dev/null || true
+        }
+        trap save_logs EXIT
+        # A single failed request makes omo abandon the whole session ("The
+        # operation was aborted."). Resume instead of losing the run: up to
+        # CORUSCANT_MAX_RESUMES (default 3) new omo sessions continue from
+        # /shared/analysis until the report exists.
+        max_resumes="''${CORUSCANT_MAX_RESUMES:-3}"
+        if ! [[ "$max_resumes" =~ ^[0-9]{1,3}$ ]]; then
+          echo "dfir-autonomous: CORUSCANT_MAX_RESUMES must be an integer from 0 to 999" >&2
+          exit 2
+        fi
+        max_resumes=$((10#$max_resumes))
+        started_marker="$(mktemp)"
+        report_done() {
+          [ -s /shared/report/report.pdf ] && [ /shared/report/report.pdf -nt "$started_marker" ] &&
+            pdfinfo /shared/report/report.pdf 2>/dev/null | awk '/^Pages:/ { valid = ($2 > 0) } END { exit !valid }'
+        }
+        run_with_resume() {
+          local mission="$1" resume_mission="$2" require_report="''${3:-0}" rc=0 attempt=0
+          # A local sequential analyst only needs filesystem and shell tools.
+          # Unused orchestration schemas consumed 18k tokens before any evidence.
+          local tool_args=()
+          if [ "''${user_omo_config:-1}" -eq 0 ]; then
+            tool_args=(--tools read,bash,edit,write,grep,find,ls)
+          fi
+          while true; do
+            rc=0
+            # Supervise the complete process tree, including detached omo workers.
+            # Custom missions need not produce case checkpoints.
+            local progress_timeout="''${CORUSCANT_PROGRESS_TIMEOUT:-5400}"
+            if [ "$require_report" -eq 0 ]; then progress_timeout="''${CORUSCANT_PROGRESS_TIMEOUT:-0}"; fi
+            CORUSCANT_PROGRESS_TIMEOUT="$progress_timeout" ${pkgs.python3}/bin/python3 ${./supervise.py} omo "''${tool_args[@]}" -p "$mission" -e ${./bounded-output.mjs} || rc=$?
+            save_logs
+            # An operator stop is not a request to restart the investigation.
+            if [ "$rc" -eq 130 ] || [ "$rc" -eq 143 ]; then return "$rc"; fi
+            if [ "$require_report" -eq 1 ]; then
+              if [ "$rc" -eq 0 ] && report_done; then return 0; fi
+              if [ "$rc" -eq 0 ]; then rc=1; fi
+            elif [ "$rc" -eq 0 ]; then
+              return 0
+            fi
+            if [ "$attempt" -ge "$max_resumes" ]; then
+              echo "dfir-autonomous: mission incomplete after $attempt resumes (rc=$rc)" >&2
+              if [ "$require_report" -eq 1 ] && [ "''${user_omo_config:-1}" -eq 0 ]; then
+                # Preserve a usable, explicitly partial deliverable without
+                # disguising an unsuccessful investigation as exit 0.
+                ${pkgs.python3}/bin/python3 ${./report-snapshot.py} ||
+                  echo "dfir-autonomous: partial report generation also failed; see saved logs" >&2
+              fi
+              return "$rc"
+            fi
+            attempt=$((attempt + 1))
+            echo "dfir-autonomous: mission incomplete (rc=$rc), resuming ($attempt/$max_resumes)" >&2
+            mission="$resume_mission"
+            if [ "$require_report" -eq 1 ] || [ "$rc" -eq 75 ]; then
+              mission="$mission The last attempt failed to finish. Work sequentially; do not delegate more tasks. FIRST read CASE.md and the report template, then WRITE AND COMPILE report/report.typ to report/report.pdf within your next ten tool calls. Use existing evidence and state uncertainties and missing checks explicitly. Do not read archived transcripts or start any new parser before this draft exists. Then perform targeted checks and update the draft. Document unresolved questions and analysis coverage honestly; never claim an unperformed verification. Do not repeat a failed command more than twice without changing the approach."
+            fi
+          done
+        }
+        long_tools_rule="Long-running tools (chainsaw/hayabusa/sigma hunts over a whole winevt/Logs, plaso, MFTECmd on a full \$MFT, bulk EZ Tools runs) can take more than 15 minutes: launch them in the background with the available shell tool (nohup ... > /shared/analysis/<tool>/run.log 2>&1 &) and poll for completion. Generated local settings expose bash and file tools directly; use those tools without a JavaScript wrapper. If a custom configuration exposes only eval, call tool.bash inside a short eval cell and poll in separate cells. Save each finding with evidence references as it is verified, keep CASE.md current, and collect delegated results before finishing the report."
+        resume_context="A previous autonomous session on this case was interrupted. Its outputs are in /shared/analysis (read /shared/analysis/CASE.md, /shared/analysis/findings/ and /shared/analysis/command-log.md first if they exist). Prior transcripts are archived under analysis/omo-logs/*/sessions; use targeted searches if a conclusion was not saved elsewhere, never load entire transcripts. Reuse complete, valid tool outputs; rerun only incomplete or invalid outputs. Continue the work from where it stopped."
         if [ "$#" -gt 0 ]; then
-          exec omo -p "$@"
+          run_with_resume "$* $long_tools_rule" "$resume_context Continue the previous mission: $* $long_tools_rule"
+          exit $?
         fi
         # No mission given: run the default end-to-end DFIR investigation
         # (aligned with the dfir-workflow / findings-verification / dfir-report
         # skills installed for the agent).
-        # Sync omo from the opencode config when only opencode/{auth.json,
-        # opencode.jsonc} is provided: omo setup imports providers, API keys
-        # and skills from the OpenCode setup into omo's agent config.
         echo "dfir-autonomous: no mission given, using the default DFIR investigation mission" >&2
-        exec omo -p "Perform a complete autonomous DFIR investigation of the case artifacts placed in /shared (discover them first; ignore /shared/analysis and /shared/report). Follow the dfir-workflow skill end to end: triage, acquisition, per-domain analysis with the installed DFIR toolset, timeline correlation, and systematic cross-validation of every finding (findings-verification skill: no single-tool claims, benign alternatives ruled out). Write all intermediate outputs under /shared/analysis/ (one directory per tool) and log every command with its exact invocation in /shared/analysis/command-log.md so the report is reproducible. Finish by producing the final investigation report: copy /etc/dfir/report-template.typ to /shared/report/report.typ, fill it from the verified findings, and compile it with typst into /shared/report/report.pdf (verify the PDF has a page count above zero)."
+        report_steps="cross-validate every finding (findings-verification skill), then produce the final investigation report following the dfir-report skill: copy /etc/dfir/report-template.typ to /shared/report/report.typ, fill it from the verified findings, compile it with typst into /shared/report/report.pdf and verify the PDF has a page count above zero."
+        run_with_resume "Perform a complete autonomous DFIR investigation of the case artifacts placed in /shared (discover the source artifacts first; existing outputs in /shared/analysis and /shared/report are prior work, not source evidence. Inspect prior outputs and command logs, resume completed work, and rerun a tool only if its output is incomplete or invalid). If prior analyses already exist, FIRST write a findings register and report draft from the verified observations, clearly marking unresolved checks, then complete those checks and refine the draft. Do not spend the whole session reading without persisting conclusions. Follow the dfir-workflow skill end to end: triage, acquisition, per-domain analysis with the installed DFIR toolset, timeline correlation, and systematic cross-validation of every finding (findings-verification skill: no single-tool claims, benign alternatives ruled out). Write all intermediate outputs under /shared/analysis/ (one directory per tool) and log every command with its exact invocation in /shared/analysis/command-log.md so the report is reproducible. Finish by producing the final investigation report: copy /etc/dfir/report-template.typ to /shared/report/report.typ, fill it from the verified findings, and compile it with typst into /shared/report/report.pdf (verify the PDF has a page count above zero). $long_tools_rule" \
+          "$resume_context Finish the per-domain analysis still missing, then $report_steps $long_tools_rule" 1
+        exit $?
       '';
       meta = {
         description = "Run the autonomous forensic analyst (omo standalone orchestrator) on the case in /shared";

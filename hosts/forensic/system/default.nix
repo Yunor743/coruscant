@@ -14,6 +14,30 @@
 
   networking.hostName = "coruscant-forensic";
 
+  # Local inference servers may only fit one generation in VRAM. Queue whole
+  # HTTP requests (including streamed responses), across all omo processes.
+  # Task concurrency alone does not include the parent or memory sidecars.
+  services.haproxy = {
+    enable = true;
+    config = ''
+      defaults
+        mode http
+        timeout connect 5s
+        timeout client 35m
+        timeout server 30m
+        timeout queue 25m
+        timeout http-request 30s
+        option http-server-close
+
+      frontend local-model
+        bind 127.0.0.1:11435
+        default_backend host-model
+
+      backend host-model
+        server host 10.0.2.2:11434 maxconn 1
+    '';
+  };
+
   systemd.tmpfiles.rules = [
     "d /nix/.rw-store/nix-build 0755 root root -"
   ];
@@ -67,6 +91,10 @@
   # fzf history search, autosuggestions, syntax highlighting).
   programs.zsh.enable = true;
 
+  # omo downloads a generic Linux comment-checker binary. Give such helpers
+  # the ELF loader they expect, instead of NixOS's failing stub interpreter.
+  programs.nix-ld.enable = true;
+
   virtualisation.docker.enable = true;
 
   environment.systemPackages = with nixpkgs.legacyPackages.${system}; [
@@ -75,6 +103,7 @@
     pkg-config
     herdr
     nodejs
+    bubblewrap
   ];
 
   users.users.root = {
