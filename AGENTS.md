@@ -267,6 +267,15 @@ Critical decisions baked into the image that you MUST understand before editing:
   re-publishes mutable URLs (`net/<Tool>.zip`) with no checksums - any pinned
   hash breaks on the next release. Pure eval fails with "fetchurl requires a
   sha256 argument". Don't re-add hashes; `research`/`reverse` stay pure.
+- **Python envs must stay on binary-cached interpreters**: Hydra only builds the
+  package sets of `python3` (3.14) and `python313`. Anything on `python312` is
+  compiled on the user's machine *with its test suites*, and a single
+  timing-flaky test (seen: `httpcore2` under `flow-record` for dissect) breaks
+  `nix run` for everyone. dissect is on `python313` (its extras are disabled on
+  3.14), oletools on `python3`. peepdf is the only `python312` holdout
+  (`future` refuses >= 3.13); its two uncached deps (`jsbeautifier`,
+  `editorconfig`) are built with `doCheck = false`. When adding a python tool,
+  check `nix build --dry-run`: no `python3.12-*` derivation should be built.
 - Guest root SSH password: `coruscant` (used by `sshpass` in the runner).
 
 ## Keep in sync

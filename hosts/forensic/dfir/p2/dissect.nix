@@ -1,11 +1,11 @@
 {
   lib,
-  python312,
-  python312Packages,
+  python313,
+  python313Packages,
 }:
 
 let
-  pyenv = python312.withPackages (
+  pyenv = python313.withPackages (
     ps: with ps; [
       dissect-target
       dissect-ntfs

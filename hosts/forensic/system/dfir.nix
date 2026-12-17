@@ -38,9 +38,12 @@
     '';
   };
 
-  # Python-based DFIR environments (python3.12: dissect extras are disabled
+  # Python-based DFIR environments. Stay on interpreters whose package set is
+  # in the binary cache (python3 / python313): anything else is compiled, test
+  # suites included, on the user's machine and one flaky test breaks `nix run`.
+  # dissect needs python3.13 (dissect extras are disabled
   # on newer interpreters in nixpkgs).
-  oleEnv = pkgs.python312.withPackages (ps: with ps; [ oletools ]);
+  oleEnv = pkgs.python3.withPackages (ps: with ps; [ oletools ]);
   # MobSF is not in nixpkgs; run it through its official docker image. The
   # forensic VM has docker enabled, the image is pulled on first use.
   mobsf = pkgs.writeShellApplication {
@@ -58,8 +61,8 @@
   p1 = pkgs.callPackage ../dfir/p1/default.nix { };
   p2 = pkgs.callPackage ../dfir/p2/default.nix { };
 
-  # Only the dissect-* python packages that exist in nixpkgs python312Packages.
-  dissectEnv = pkgs.python312.withPackages (ps: with ps; [
+  # Only the dissect-* python packages that exist in nixpkgs python313Packages.
+  dissectEnv = pkgs.python313.withPackages (ps: with ps; [
     dissect-target
     dissect-ntfs
     dissect-regf

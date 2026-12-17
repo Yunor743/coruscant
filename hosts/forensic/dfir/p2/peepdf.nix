@@ -22,6 +22,13 @@ let
       license = lib.licenses.mit;
     };
   };
+
+  # python3.12 is not the nixpkgs default interpreter, so these two are not in
+  # the binary cache and get built on the user's machine: skip their test
+  # suites so a flaky test can never break `nix run`.
+  jsbeautifier = (python3Packages.jsbeautifier.override {
+    editorconfig = python3Packages.editorconfig.overridePythonAttrs (_: { doCheck = false; });
+  }).overridePythonAttrs (_: { doCheck = false; });
 in
 python3Packages.buildPythonApplication rec {
   pname = "peepdf";
@@ -35,13 +42,14 @@ python3Packages.buildPythonApplication rec {
 
   build-system = [ python3Packages.setuptools ];
 
-  dependencies = with python3Packages; [
+  dependencies = [
     pythonaes
-    future
     jsbeautifier
+  ] ++ (with python3Packages; [
+    future
     colorama
     pillow
-  ];
+  ]);
 
   pythonRelaxDeps = [
     "jsbeautifier"
