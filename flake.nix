@@ -40,6 +40,20 @@
         };
       };
 
+      # The gateway (nix run .#gateway): exposes a remote LLM service on a
+      # local key-less port (default 127.0.0.1:11434, the port every VM
+      # reaches through host-port-forward-11434), adding the API key itself.
+      gateway = pkgs.rustPlatform.buildRustPackage {
+        pname = "coruscant-gateway";
+        version = "0.1.0";
+        src = ./crates/gateway;
+        cargoLock.lockFile = ./crates/gateway/Cargo.lock;
+        meta = {
+          description = "Coruscant gateway: expose a remote LLM service (OpenAI-compatible, Ollama, LiteLLM, OpenRouter) on a local key-less port";
+          mainProgram = "gateway";
+        };
+      };
+
       mkHost = name: hostModule:
         let
           config = nixpkgs.lib.nixosSystem {
@@ -350,8 +364,12 @@
       };
     in {
       nixosConfigurations = builtins.mapAttrs (_: h: h.nixosConfiguration) hosts;
-      packages.${system}.coruscant = coruscant;
+      packages.${system} = { inherit coruscant gateway; };
       apps.${system} = (builtins.mapAttrs (_: h: h.app) hosts) // {
+        gateway = {
+          type = "app";
+          program = "${gateway}/bin/gateway";
+        };
         # Default app: the coruscant CLI (nix run .#), not a VM host.
         default = {
           type = "app";

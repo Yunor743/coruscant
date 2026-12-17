@@ -176,6 +176,20 @@ Critical decisions baked into the image that you MUST understand before editing:
   NOT a VM host - it manages the harness configuration directory
   (`init`/`status`, resolved from `$CORUSCANT_SECRETS_DIR` else `~/.coruscant`).
   VM hosts are `nix run .#research`, `.#reverse`, `nix run --impure .#forensic`.
+- **Gateway app**: `nix run .#gateway -- [--key KEY] <upstream> [<listen>]`
+  (crates/gateway, axum + reqwest/rustls) is a host-side transparent HTTP
+  reverse proxy: it listens on `127.0.0.1:11434` by default (the port relayed
+  into every guest) and forwards every path, streaming included, to a remote
+  LLM service (OpenAI-compatible, Ollama, LiteLLM, OpenRouter), replacing
+  `Authorization` with `Bearer KEY` when a key is given (`--key` or
+  `CORUSCANT_GATEWAY_KEY`; deliberately NOT `CORUSCANT_API_KEY`, which the
+  runner injects into the guest). The key never enters the VM and is never
+  printed. Upstream parsing (`parse_upstream`): bare PORT -> `127.0.0.1:PORT`;
+  no scheme -> https for a domain without port / port 443, else http; IP or
+  localhost without port -> 11434; a trailing `/v1` is stripped and incoming
+  paths appended to the rest (`openrouter` / `openrouter.ai` -> prefix `/api`).
+  It refuses an upstream equal to its own listen socket. Pure build (no
+  `--impure` needed). Test with `cargo test` in `crates/gateway`.
 - **Secrets share (forensic)**: when `$CORUSCANT_SECRETS_DIR` (default
   `~/.coruscant`) exists, the runner injects a second read-only 9p share
   (`mount_tag=host-secrets`, `fsdev id=fs2`) mounted at `/mnt/secrets`; the

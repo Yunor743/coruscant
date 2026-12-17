@@ -27,6 +27,42 @@ nix run .# init      # create ~/.coruscant skeleton (never overwrites existing f
 nix run .# status    # resolved dir, files present/missing, VM link mapping
 ```
 
+## Gateway
+
+Every VM reaches the host's `127.0.0.1:11434` as `localhost:11434` and expects
+an LLM API there. `nix run .#gateway` puts **any** LLM service on that port:
+it connects to the service (OpenAI-compatible, Ollama, LiteLLM, OpenRouter),
+adds the API key itself, and serves it locally **without a key** - the key
+stays on the host, the VMs remain credential-less.
+
+```bash
+nix run github:Yunor743/coruscant#gateway -- [--key <API key>] <upstream> [<listen>]
+
+nix run .#gateway -- 10.0.0.5                          # Ollama on another machine (port 11434)
+nix run .#gateway -- --key sk-... llm.example.com:4000 # LiteLLM proxy
+nix run .#gateway -- --key sk-or-... openrouter        # = https://openrouter.ai/api/v1
+CORUSCANT_GATEWAY_KEY=sk-... nix run .#gateway -- https://api.example.com/v1 127.0.0.1:8080
+```
+
+- `<upstream>`: a PORT (`127.0.0.1:PORT`), an IP or DOMAIN with optional
+  `:PORT`, or a full URL. Without a scheme: `https` for a domain without port
+  (or with port 443), `http` otherwise; an IP / `localhost` without port gets
+  port 11434. A trailing `/v1` is optional.
+- `<listen>`: `INTERFACE:PORT` (or just `PORT`) opened on this machine,
+  default `127.0.0.1:11434`. A non-loopback interface gives key-less access to
+  every machine that can reach it (the gateway prints a warning).
+- `--key` (or `CORUSCANT_GATEWAY_KEY`, which stays out of `ps` / shell
+  history) is sent as `Authorization: Bearer` on every request, replacing
+  whatever the client sent. Without a key, requests are relayed unchanged.
+
+The gateway is a transparent reverse proxy: every path (`/v1/...`,
+`/api/...`), streamed replies included, is relayed as is. Lifecycle messages
+and one line per request go to stderr. Then, in another terminal:
+
+```bash
+nix run --impure .#forensic -- --model=z-ai/glm-5.3-flash dfir-autonomous
+```
+
 ## One-liners
 
 ### On NixOS (with flakes)

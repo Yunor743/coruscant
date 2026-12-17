@@ -1,0 +1,18 @@
+[package]
+name = "coruscant-gateway"
+version = "0.1.0"
+edition = "2021"
+description = "Coruscant gateway: expose a remote LLM service (OpenAI-compatible, Ollama, LiteLLM, OpenRouter) on a local key-less port (default 127.0.0.1:11434, the port every Coruscant VM reaches)"
+license = "MIT"
+
+[[bin]]
+name = "gateway"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+# rustls (ring) keeps the build free of OpenSSL/cmake; both root stores are
+# enabled so public providers and private-CA deployments (system store) work.
+reqwest = { version = "0.12", default-features = false, features = ["http2", "rustls-tls-webpki-roots", "rustls-tls-native-roots", "stream"] }
+url = "2"
+tokio ={ version = "1", features = ["macros", "net", "rt-multi-thread"] }
