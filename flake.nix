@@ -104,6 +104,11 @@
               # history and ps): key for that model server, piped to the guest
               # over ssh stdin into /run/coruscant/api-key, never printed.
               API_KEY_SPEC="''${CORUSCANT_API_KEY:-}"
+              # --host-port=N: host port the guest reaches as localhost:11434
+              # (default 11434), e.g. a gateway listening elsewhere. Written to
+              # /run/coruscant/host-port once SSH is up; the guest relay
+              # (host-port-forward-11434) is then restarted to pick it up.
+              HOST_PORT_SPEC=""
               REST=()
               while [ "$#" -gt 0 ]; do
                 case "$1" in
@@ -127,11 +132,24 @@
                   --api-key)
                     if [ "$#" -lt 2 ]; then echo "[coruscant] --api-key missing value" >&2; exit 1; fi
                     API_KEY_SPEC="$2"; shift 2 ;;
+                  --host-port=*)
+                    HOST_PORT_SPEC="''${1#--host-port=}"; shift ;;
+                  --host-port)
+                    if [ "$#" -lt 2 ]; then echo "[coruscant] --host-port missing value" >&2; exit 1; fi
+                    HOST_PORT_SPEC="$2"; shift 2 ;;
                   *)
                     REST+=("$1"); shift ;;
                 esac
               done
               set -- "''${REST[@]}"
+
+              if [ -n "$HOST_PORT_SPEC" ]; then
+                if ! [[ "$HOST_PORT_SPEC" =~ ^[0-9]{1,5}$ ]] || [ "$((10#$HOST_PORT_SPEC))" -lt 1 ] || [ "$((10#$HOST_PORT_SPEC))" -gt 65535 ]; then
+                  echo "[coruscant] Invalid --host-port: '$HOST_PORT_SPEC' (expect a port in [1,65535])" >&2
+                  exit 1
+                fi
+                HOST_PORT_SPEC="$((10#$HOST_PORT_SPEC))"
+              fi
 
               CPU_N=4
               RAM_MB=8192
@@ -311,6 +329,13 @@
                   -o LogLevel=ERROR \
                   root@127.0.0.1 "mkdir -p /run/coruscant && printf %s $(printf '%q' "$MODEL_SPEC") > /run/coruscant/model"
                 echo "[coruscant] model: $MODEL_SPEC" >&2
+              fi
+              if [ -n "$HOST_PORT_SPEC" ]; then
+                sshpass -p "$PASSWORD" ssh -p "$SSH_PORT" \
+                  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                  -o LogLevel=ERROR \
+                  root@127.0.0.1 "mkdir -p /run/coruscant && printf %s $HOST_PORT_SPEC > /run/coruscant/host-port && systemctl restart host-port-forward-11434"
+                echo "[coruscant] guest localhost:11434 -> host port $HOST_PORT_SPEC" >&2
               fi
               if [ -n "$API_KEY_SPEC" ]; then
                 printf %s "$API_KEY_SPEC" | sshpass -p "$PASSWORD" ssh -p "$SSH_PORT" \

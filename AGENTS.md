@@ -58,7 +58,7 @@ emergency mode — expected, not a bug. The runner prints a warning when
 4. Exposes `apps.${system}.<name>` → `program = ${run}/bin/${name}`.
 
 The runner script is pure shell and does, in order:
-1. **Parse** `--cpu=`/`--ram=`/`--model=`/`--api-key=` (and the space-separated forms); removes them from `$@`.
+1. **Parse** `--cpu=`/`--ram=`/`--model=`/`--api-key=`/`--host-port=` (and the space-separated forms); removes them from `$@`.
 2. `mktemp` a per-run dir `$RUN_ROOT`; create a fresh ext4 **store overlay** image
    (10 GiB) — the guest's writable `/nix/.rw-store`.
 3. **Port allocation**: choose a free host port in `[2222,5000]` while holding an
@@ -196,6 +196,13 @@ Critical decisions baked into the image that you MUST understand before editing:
   `harness-config-link` service symlinks the omo/opencode provider configs into
   `/root`. `/root` is ephemeral - the links are recreated every boot. Without
   the directory nothing is injected (credential-less default).
+- **`--host-port=N`** (runner, all hosts; default 11434) changes the HOST
+  port behind the guest's `localhost:11434`. Like `--model`, it is written
+  once SSH is up (`/run/coruscant/host-port`), then the runner restarts
+  `host-port-forward-11434`, whose script reads that file. The guest side is
+  always 11434: opencode/omo configs never change. The forensic HAProxy queue
+  targets the guest relay (`127.0.0.1:11434`), not `10.0.2.2` directly, so the
+  override applies to it as well - keep it that way.
 - **Host port 11434 is relayed guest-side** (socat to slirp's `10.0.2.2`), not
   via `hostfwd` (that is host->guest only). `dfir-autonomous` writes
   `/root/.omo/{omo.jsonc,agent/models.json,agent/settings.json}` for a `local`
@@ -203,8 +210,8 @@ Critical decisions baked into the image that you MUST understand before editing:
   credentials) unless the user linked their own omo config - detection runs
   BEFORE `omo setup`, which writes into `~/.omo` itself.
   The generated forensic provider uses `127.0.0.1:11435/v1`: HAProxy in
-  `hosts/forensic/system/default.nix` queues complete HTTP requests to host
-  `10.0.2.2:11434`, with `maxconn 1` and server connections closed after each
+  `hosts/forensic/system/default.nix` queues complete HTTP requests to the
+  guest relay `127.0.0.1:11434` (-> host), with `maxconn 1` and server connections closed after each
   response. This includes SSE streams and prevents local inference batching
   from exhausting VRAM (observed Strata batch OOM followed by BGEN slot errors).
   Generated omo task concurrency is 1 and memory sidecars are disabled; case

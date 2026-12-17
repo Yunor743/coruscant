@@ -60,19 +60,21 @@
         # requested model, else the first id of /v1/models; all ids are
         # declared so they can be switched by hand.
         if [ "$user_omo_config" -eq 0 ]; then
+          # Host port behind the relay (runner's --host-port), for messages only.
+          host_port="$(cat /run/coruscant/host-port 2>/dev/null || echo 11434)"
           models="$(curl -sf --max-time 5 "''${auth[@]}" http://127.0.0.1:11434/v1/models | jq -c '[.data[]?.id]' 2>/dev/null || echo '[]')"
           if [ "$(jq 'length' <<<"$models")" -eq 0 ]; then
             status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "''${auth[@]}" http://127.0.0.1:11434/v1/models || true)"
             if [ "$status" = 401 ] || [ "$status" = 403 ]; then
-              echo "dfir-autonomous: the server on host:11434 rejected the API key (HTTP $status): pass --api-key=KEY or CORUSCANT_API_KEY" >&2
+              echo "dfir-autonomous: the server on host:$host_port rejected the API key (HTTP $status): pass --api-key=KEY or CORUSCANT_API_KEY" >&2
               exit 1
             fi
-            echo "dfir-autonomous: no model served on host:11434 (start ollama / your model server on the host, or provide ~/.coruscant/omo/)" >&2
+            echo "dfir-autonomous: no model served on host:$host_port (start ollama / your model server on the host, or provide ~/.coruscant/omo/)" >&2
             exit 1
           fi
           if [ -n "$requested" ]; then
             if ! jq -e --arg m "$requested" 'index($m) != null' <<<"$models" >/dev/null; then
-              echo "dfir-autonomous: model '$requested' is not served on host:11434 (served: $(jq -r 'join(", ")' <<<"$models"))" >&2
+              echo "dfir-autonomous: model '$requested' is not served on host:$host_port (served: $(jq -r 'join(", ")' <<<"$models"))" >&2
               exit 1
             fi
             picked="$requested"
@@ -144,7 +146,7 @@
             # analyst on a single local inference slot.
             memory: {enabled: false, reflection: {category: "architect"}, facts: {model: $m}}
           }' > /root/.omo/omo.jsonc
-          echo "dfir-autonomous: all omo agents -> $model @ host:11434" >&2
+          echo "dfir-autonomous: all omo agents -> $model @ host:$host_port" >&2
         fi
         # Keep omo's logs with the case, whatever the outcome, so an aborted
         # run can be diagnosed from the host.

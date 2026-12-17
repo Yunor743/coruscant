@@ -51,7 +51,7 @@ source = (pathlib.Path(__file__).resolve().parents[1] /
           'hosts/forensic/system/default.nix').read_text()
 config = source.split("    config = ''", 1)[1].split("    '';", 1)[0]
 config = config.replace('127.0.0.1:11435', f'127.0.0.1:{port}')
-config = config.replace('10.0.2.2:11434', f'127.0.0.1:{server.server_port}')
+config = config.replace('127.0.0.1:11434', f'127.0.0.1:{server.server_port}')
 with tempfile.TemporaryDirectory() as work:
     path = pathlib.Path(work) / 'haproxy.cfg'
     path.write_text(config)

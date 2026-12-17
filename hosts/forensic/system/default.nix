@@ -33,8 +33,10 @@
         bind 127.0.0.1:11435
         default_backend host-model
 
+      # Through the guest relay (host-port-forward-11434) rather than
+      # 10.0.2.2 directly, so the runner's --host-port applies here too.
       backend host-model
-        server host 10.0.2.2:11434 maxconn 1
+        server host 127.0.0.1:11434 maxconn 1
     '';
   };
 

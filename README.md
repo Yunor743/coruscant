@@ -57,7 +57,8 @@ CORUSCANT_GATEWAY_KEY=sk-... nix run .#gateway -- https://api.example.com/v1 127
 
 The gateway is a transparent reverse proxy: every path (`/v1/...`,
 `/api/...`), streamed replies included, is relayed as is. Lifecycle messages
-and one line per request go to stderr. Then, in another terminal:
+and one line per request go to stderr. Then, in another terminal (add
+`--host-port=N` when the gateway listens on a port other than 11434):
 
 ```bash
 nix run --impure .#forensic -- --model=z-ai/glm-5.3-flash dfir-autonomous
@@ -160,7 +161,10 @@ runner injects nothing and the VM boots credential-less.
 #### Local models (port 11434)
 
 Every VM reaches the host's `127.0.0.1:11434` (Ollama, or any OpenAI-compatible
-server) as `localhost:11434`, automatically - nothing to configure. On
+server) as `localhost:11434`, automatically - nothing to configure.
+`--host-port=N` on the `nix run` line makes the guest's `localhost:11434` reach
+host port `N` instead (e.g. a gateway listening on another port); the guest
+side stays 11434, so no guest configuration changes. On
 `forensic`, `dfir-autonomous` points **every omo agent** (main profile, agents,
 categories) at it and declares all served models. Model choice, in
 order: `--model=NAME` on the `nix run` line (must be served on 11434), then a
@@ -225,6 +229,8 @@ nix run --impure .#forensic -- --model qwen3.8:27b   # interactive: dfir-autonom
 # model server behind a key: CORUSCANT_API_KEY keeps it out of shell history / ps
 CORUSCANT_API_KEY=sk-... nix run --impure .#forensic -- --model=my-model dfir-autonomous
 nix run --impure .#forensic -- --api-key=sk-... --model=my-model dfir-autonomous
+# model server (or gateway) on another host port
+nix run --impure .#forensic -- --host-port=8080 --model=my-model dfir-autonomous
 ```
 Small models (≲ 14B) often emit tool calls as plain text: prefer a strong
 tool-calling model (e.g. qwen3 27B+).
