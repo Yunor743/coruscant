@@ -57,8 +57,10 @@
         omo setup --yes >/dev/null 2>&1 || true
         # Without a user config, point EVERY omo agent at the host's model
         # server (localhost:11434, relayed by host-port-forward-11434): the
-        # requested model, else the first id of /v1/models; all ids are
-        # declared so they can be switched by hand.
+        # requested model, else "coruscant-default" (the stable name served by
+        # `nix run .#gateway`), else the first id of /v1/models (plain model
+        # server without gateway); all ids are declared so they can be
+        # switched by hand.
         if [ "$user_omo_config" -eq 0 ]; then
           # Host port behind the relay (runner's --host-port), for messages only.
           host_port="$(cat /run/coruscant/host-port 2>/dev/null || echo 11434)"
@@ -79,7 +81,7 @@
             fi
             picked="$requested"
           else
-            picked="$(jq -r '.[0]' <<<"$models")"
+            picked="$(jq -r 'if index("coruscant-default") != null then "coruscant-default" else .[0] end' <<<"$models")"
           fi
           # omo agents need tool calls. Ollama reports per-model capabilities
           # on /api/show (other OpenAI-compatible servers don't: no check).

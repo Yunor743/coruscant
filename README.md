@@ -36,11 +36,11 @@ adds the API key itself, and serves it locally **without a key** - the key
 stays on the host, the VMs remain credential-less.
 
 ```bash
-nix run github:Yunor743/coruscant#gateway -- [--key <API key>] <upstream> [<listen>]
+nix run github:Yunor743/coruscant#gateway -- [--key <API key>] [--default-model <model>] <upstream> [<listen>]
 
 nix run .#gateway -- 10.0.0.5                          # Ollama on another machine (port 11434)
 nix run .#gateway -- --key sk-... llm.example.com:4000 # LiteLLM proxy
-nix run .#gateway -- --key sk-or-... openrouter        # = https://openrouter.ai/api/v1
+nix run .#gateway -- --key sk-or-... --default-model z-ai/glm-5.3-flash openrouter   # = https://openrouter.ai/api/v1
 CORUSCANT_GATEWAY_KEY=sk-... nix run .#gateway -- https://api.example.com/v1 127.0.0.1:8080
 ```
 
@@ -55,13 +55,23 @@ CORUSCANT_GATEWAY_KEY=sk-... nix run .#gateway -- https://api.example.com/v1 127
   history) is sent as `Authorization: Bearer` on every request, replacing
   whatever the client sent. Without a key, requests are relayed unchanged.
 
-The gateway is a transparent reverse proxy: every path (`/v1/...`,
+The gateway always serves a model named **`coruscant-default`**, listed first
+in `/v1/models`: requests naming it are sent to the upstream with the real
+model, which is `--default-model <model>` or, when not given, the first model
+the upstream lists (resolved once at startup). Every harness in the VMs
+(opencode's default model, `dfir-autonomous`) asks for `coruscant-default`, so
+the model is chosen in one place, on the host, and no VM config depends on the
+provider. On a provider with a large catalogue (OpenRouter), set
+`--default-model`: the first listed model is rarely the one you want.
+
+Apart from that model, the gateway is a transparent reverse proxy: every path (`/v1/...`,
 `/api/...`), streamed replies included, is relayed as is. Lifecycle messages
 and one line per request go to stderr. Then, in another terminal (add
 `--host-port=N` when the gateway listens on a port other than 11434):
 
 ```bash
-nix run --impure .#forensic -- --model=z-ai/glm-5.3-flash dfir-autonomous
+nix run .#research                                   # opencode uses coruscant-default
+nix run --impure .#forensic -- dfir-autonomous       # same; --model=NAME picks another served model
 ```
 
 ## One-liners
@@ -169,7 +179,8 @@ side stays 11434, so no guest configuration changes. On
 categories) at it and declares all served models. Model choice, in
 order: `--model=NAME` on the `nix run` line (must be served on 11434), then a
 user omo config in `~/.coruscant/omo/` (`omo.jsonc` or `agent/models.json`),
-then the first model of `/v1/models` (Ollama: the most recently pulled). With
+then `coruscant-default` when served (the gateway), else the first model of
+`/v1/models` (Ollama: the most recently pulled). With
 no model on 11434, `dfir-autonomous` exits with an explicit error; a model that
 does not advertise tool calls only gets a warning.
 The API key (`--api-key=KEY` or `CORUSCANT_API_KEY`) is sent as

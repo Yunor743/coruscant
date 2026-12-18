@@ -120,7 +120,8 @@ Critical decisions baked into the image that you MUST understand before editing:
   here because microvm can't declare shares without reintroducing NUMA). On
   `reverse` it has the extra `"ro"` option.
 - `hosts/<host>/home/root/...` = home-manager for root: `opencode` config
-  (`dotfiles/opencode/opencode.jsonc`, default model `opencode/big-pickle`),
+  (`dotfiles/opencode/opencode.jsonc`, default model `coruscant/coruscant-default`
+  = provider `coruscant` on `localhost:11434/v1`, i.e. the host's gateway),
   `bash_profile` (cd /shared + herdr), packages (radare2, opencode, neovim, oh-my-opencode).
 - `hosts/common/host-port-forward.nix` (all hosts): `host-port-forward-11434`
   socat relay, guest `127.0.0.1:11434` -> slirp `10.0.2.2:11434` (= host loopback),
@@ -152,7 +153,8 @@ Critical decisions baked into the image that you MUST understand before editing:
 - Quick VM self-tests (each boots a VM, ~1-2 min):
   - `nix run .#research -- ls /shared`
   - `nix run .#research -- --cpu=2 --ram=4096 bash -c 'echo cpu=$(nproc); echo memMB=$(awk "/MemTotal/{print \$2/1024}" /proc/meminfo)'`
-  - `nix run .#research -- opencode run "dis bonjour"` (needs net; big-pickle works WITHOUT auth)
+  - `nix run .#research -- opencode run "dis bonjour"` (needs `nix run .#gateway -- <upstream>`
+    running on the host: the default model is `coruscant-default` on host port 11434)
 
 ## Pitfalls / gotchas
 
@@ -166,7 +168,10 @@ Critical decisions baked into the image that you MUST understand before editing:
   `nix run` involved or build the underlying derivation via its store path.
 - **SSH pty**: `opencode run` (and herdr) hang/emit nothing without a TTY. The
   runner adds `-t` only when `[ -t 0 ]`. Never force herdr in non-interactive use.
-- **Secrets**: opencode runs with `model: opencode/big-pickle` (free, no auth).
+- **Secrets**: opencode runs with `model: coruscant/coruscant-default`, served
+  key-less by the host's gateway on port 11434 (the provider key stays on the
+  host). Without a gateway (or a server exposing a model named
+  `coruscant-default`) on that port, opencode has no usable default model.
   Do not inject the host's `~/.local/share/opencode/auth.json` into the VM; the
   guest is meant to be credential-less.
 - **Concurrency**: each run is fully isolated (port + overlay + QMP socket + 9p
@@ -176,7 +181,7 @@ Critical decisions baked into the image that you MUST understand before editing:
   NOT a VM host - it manages the harness configuration directory
   (`init`/`status`, resolved from `$CORUSCANT_SECRETS_DIR` else `~/.coruscant`).
   VM hosts are `nix run .#research`, `.#reverse`, `nix run --impure .#forensic`.
-- **Gateway app**: `nix run .#gateway -- [--key KEY] <upstream> [<listen>]`
+- **Gateway app**: `nix run .#gateway -- [--key KEY] [--default-model M] <upstream> [<listen>]`
   (crates/gateway, axum + reqwest/rustls) is a host-side transparent HTTP
   reverse proxy: it listens on `127.0.0.1:11434` by default (the port relayed
   into every guest) and forwards every path, streaming included, to a remote
@@ -188,7 +193,17 @@ Critical decisions baked into the image that you MUST understand before editing:
   no scheme -> https for a domain without port / port 443, else http; IP or
   localhost without port -> 11434; a trailing `/v1` is stripped and incoming
   paths appended to the rest (`openrouter` / `openrouter.ai` -> prefix `/api`).
-  It refuses an upstream equal to its own listen socket. Pure build (no
+  The single non-transparent feature is the `coruscant-default` model
+  (`ALIAS`): always inserted FIRST in `GET /v1/models` (and Ollama's
+  `/api/tags`) as a copy of the target's entry, and POST JSON bodies whose
+  top-level `model` is the alias are re-serialised with the real model
+  (serde_json `preserve_order`: key order is kept). Target =
+  `--default-model`, else the upstream's first `/v1/models` id, resolved once
+  (startup probe, else first need) and then fixed for the process lifetime.
+  Every guest harness targets that name: baked opencode config
+  (`coruscant/coruscant-default`), and `dfir-autonomous` picks it when listed
+  (else the first model, for a plain server without gateway). Other bodies
+  are never parsed. It refuses an upstream equal to its own listen socket. Pure build (no
   `--impure` needed). Test with `cargo test` in `crates/gateway`.
 - **Secrets share (forensic)**: when `$CORUSCANT_SECRETS_DIR` (default
   `~/.coruscant`) exists, the runner injects a second read-only 9p share
@@ -220,7 +235,8 @@ Critical decisions baked into the image that you MUST understand before editing:
   Validate the queue with `python3 tests/local-model-queue.py /path/to/haproxy`.
   `--model=NAME` is written by the runner (one extra ssh once SSH is up) to
   `/run/coruscant/model` - a file, so it reaches one-shot AND interactive runs;
-  it beats the user omo config. No `--model`: first model of `/v1/models`.
+  it beats the user omo config. No `--model`: `coruscant-default` when
+  served (gateway), else the first model of `/v1/models`.
   `--api-key=KEY` / `CORUSCANT_API_KEY` (host env) -> `/run/coruscant/api-key`,
   piped over ssh STDIN (never an argv, never printed); used as Bearer for
   `/v1/models` and as the omo `local` provider `apiKey` (else placeholder `local`).

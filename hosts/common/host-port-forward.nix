@@ -2,7 +2,7 @@
 #
 # Makes the host's local model server (Ollama or any OpenAI-compatible
 # server on 127.0.0.1:11434) reachable as localhost:11434 inside the guest,
-# so the baked opencode `ollama` provider and the forensic omo config work
+# so the baked opencode `coruscant` provider and the forensic omo config work
 # unchanged.
 #
 # QEMU's user netdev (slirp, injected by the runner) already maps 10.0.2.2 to

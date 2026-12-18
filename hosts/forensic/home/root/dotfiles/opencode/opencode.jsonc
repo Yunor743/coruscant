@@ -1,17 +1,25 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "opencode/big-pickle",
+  // The host's model entry point: localhost:11434 is relayed to the host
+  // (host-port-forward-11434), where `nix run .#gateway` serves the stable
+  // model name "coruscant-default" whatever the upstream provider is.
+  "model": "coruscant/coruscant-default",
+  "small_model": "coruscant/coruscant-default",
   "plugin": [
     "oh-my-openagent"
   ],
   "provider": {
-    "ollama": {
+    "coruscant": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "Ollama (local)",
+      "name": "Coruscant gateway (host:11434)",
       "options": {
         "baseURL": "http://localhost:11434/v1"
       },
       "models": {
+        "coruscant-default": {
+          "name": "coruscant-default",
+          "tool_call": true
+        },
         "qwen3:30b": {
           "name": "qwen3:30b",
           "tool_call": true

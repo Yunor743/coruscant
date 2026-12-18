@@ -14,5 +14,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 # rustls (ring) keeps the build free of OpenSSL/cmake; both root stores are
 # enabled so public providers and private-CA deployments (system store) work.
 reqwest = { version = "0.12", default-features = false, features = ["http2", "rustls-tls-webpki-roots", "rustls-tls-native-roots", "stream"] }
+# preserve_order: a rewritten request keeps its key order (provider prompt caches).
+serde_json = { version = "1", features = ["preserve_order"] }
 url = "2"
 tokio ={ version = "1", features = ["macros", "net", "rt-multi-thread"] }

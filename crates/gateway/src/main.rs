@@ -9,27 +9,33 @@
 //! It is a transparent HTTP reverse proxy (streaming responses included), so
 //! any API served by the upstream works: OpenAI-compatible (/v1/...), Ollama
 //! (/api/...), LiteLLM, OpenRouter.
+//!
+//! The only thing it adds is the `coruscant-default` model: a stable name the
+//! guests can use whatever the upstream serves. It is listed first by
+//! /v1/models (and Ollama's /api/tags) and requests naming it are rewritten
+//! to the real model: --default-model, else the upstream's first model.
 
 use std::env;
 use std::error::Error;
 use std::net::{IpAddr, SocketAddr};
 use std::process::exit;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::{to_bytes, Body};
 use axum::extract::{Request, State};
-use axum::http::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST};
-use axum::http::StatusCode;
+use axum::http::header::{HeaderMap, HeaderValue, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST};
+use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use axum::Router;
+use serde_json::Value;
 use url::Url;
 
 const HELP: &str = "\
 gateway - expose a remote LLM service on a local key-less port
 
 Usage:
-  gateway [--key <API key>] <upstream> [<listen>]
+  gateway [--key <API key>] [--default-model <model>] <upstream> [<listen>]
 
 Arguments:
   <upstream>  The LLM service to connect to:
@@ -47,7 +53,15 @@ Arguments:
 Options:
   -k, --key <API key>   Key of the upstream service, sent as
                         'Authorization: Bearer <key>' on every request
+  --default-model <model>
+                        Upstream model behind the 'coruscant-default' model
+                        (default: the first model listed by the upstream)
   -h, --help            Show this help
+
+The 'coruscant-default' model:
+  Always exposed, first in GET /v1/models (and Ollama's /api/tags). Requests
+  whose model is 'coruscant-default' are sent to the upstream with the real
+  model name; every other model is relayed untouched.
 
 Supported upstream APIs (the proxy is transparent, every path is relayed):
   OpenAI-compatible, Ollama, LiteLLM, OpenRouter
@@ -57,6 +71,8 @@ Environment:
                           history (--key wins when both are given)
 ";
 
+// Model name always served by the gateway, whatever the upstream offers.
+const ALIAS: &str = "coruscant-default";
 const DEFAULT_LISTEN: &str = "127.0.0.1:11434";
 // Port assumed for an IP / localhost upstream given without one (Ollama's).
 const DEFAULT_LOCAL_PORT: u16 = 11434;
@@ -80,6 +96,71 @@ struct Gateway {
     // Upstream origin + path prefix, without trailing slash nor /v1.
     base: String,
     auth: Option<HeaderValue>,
+    // Target of the alias: --default-model...
+    configured: Option<String>,
+    // ...else the upstream's first model, resolved once (at startup, or on
+    // first need when the upstream was not up yet) and then kept, so the
+    // alias does not move when the upstream's list changes.
+    discovered: Mutex<Option<String>>,
+}
+
+impl Gateway {
+    fn known_default(&self) -> Option<String> {
+        self.configured.clone().or_else(|| self.discovered.lock().unwrap().clone())
+    }
+
+    async fn default_model(&self) -> Option<String> {
+        if let Some(m) = self.known_default() {
+            return Some(m);
+        }
+        let mut req = self.client.get(format!("{}/v1/models", self.base)).timeout(Duration::from_secs(10));
+        if let Some(auth) = &self.auth {
+            req = req.header(AUTHORIZATION, auth.clone());
+        }
+        let resp = req.send().await.ok().filter(|r| r.status().is_success())?;
+        let json: Value = serde_json::from_slice(&resp.bytes().await.ok()?).ok()?;
+        let first = first_model(&json)?;
+        Some(self.discovered.lock().unwrap().get_or_insert(first).clone())
+    }
+}
+
+/// First id of an OpenAI-style model list (`{"data":[{"id":...}]}`).
+fn first_model(list: &Value) -> Option<String> {
+    list.get("data")?.as_array()?.iter().find_map(|m| m.get("id")?.as_str()).map(str::to_string)
+}
+
+/// Put the alias first in a model list (`field` = "data" for /v1/models,
+/// "models" for Ollama's /api/tags; `keys` = the fields naming a model).
+/// The entry is a copy of the target's one (context length, capabilities...)
+/// under the alias name. Without a known `target`, the list's first model is
+/// used. Returns the target, None when there is nothing to alias.
+fn add_alias(list: &mut Value, field: &str, keys: &[&str], target: Option<String>) -> Option<String> {
+    let models = list.get_mut(field)?.as_array_mut()?;
+    let name = |m: &Value| m.get(keys[0]).and_then(Value::as_str).map(str::to_string);
+    if models.iter().any(|m| name(m).as_deref() == Some(ALIAS)) {
+        return target;
+    }
+    let target = target.or_else(|| models.iter().find_map(name))?;
+    let mut entry = models
+        .iter()
+        .find(|m| name(m).as_deref() == Some(target.as_str()))
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({ "object": "model", "owned_by": "coruscant" }));
+    for key in keys {
+        entry[*key] = Value::from(ALIAS);
+    }
+    models.insert(0, entry);
+    Some(target)
+}
+
+/// The parsed body when it is a JSON request for the alias model.
+fn alias_request(body: &[u8]) -> Option<Value> {
+    // Cheap pre-check: only bodies naming the alias are parsed at all.
+    if !body.windows(ALIAS.len()).any(|w| w == ALIAS.as_bytes()) {
+        return None;
+    }
+    let json: Value = serde_json::from_slice(body).ok()?;
+    (json.get("model")?.as_str()? == ALIAS).then_some(json)
 }
 
 fn die(msg: &str) -> ! {
@@ -242,7 +323,13 @@ fn relayed(headers: &HeaderMap, also_skip: &[&str]) -> HeaderMap {
 async fn forward(State(gw): State<Arc<Gateway>>, req: Request) -> Response {
     let (parts, body) = req.into_parts();
     let path = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
-    let line = format!("{} {}", parts.method, parts.uri.path());
+    let mut line = format!("{} {}", parts.method, parts.uri.path());
+    // Model listings get the alias added (OpenAI: data[].id, Ollama: models[].name).
+    let listing = match (&parts.method, parts.uri.path().trim_end_matches('/')) {
+        (&Method::GET, "/v1/models") => Some(("data", &["id"][..])),
+        (&Method::GET, "/api/tags") => Some(("models", &["name", "model"][..])),
+        _ => None,
+    };
 
     let body = match to_bytes(body, MAX_REQUEST_BODY).await {
         Ok(b) => b,
@@ -252,8 +339,29 @@ async fn forward(State(gw): State<Arc<Gateway>>, req: Request) -> Response {
         }
     };
 
+    let body = match alias_request(&body) {
+        Some(mut json) if parts.method == Method::POST => {
+            let Some(model) = gw.default_model().await else {
+                eprintln!("[gateway] {line} -> 503 ({ALIAS} unresolved)");
+                return gateway_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    &format!("gateway: cannot resolve '{ALIAS}': the upstream lists no model (GET /v1/models); start the gateway with --default-model"),
+                );
+            };
+            line.push_str(&format!(" [{ALIAS} = {model}]"));
+            json["model"] = Value::from(model);
+            json.to_string().into()
+        }
+        _ => body,
+    };
+
     // Host and Content-Length are recomputed for the upstream request.
-    let mut headers = relayed(&parts.headers, &[HOST.as_str(), CONTENT_LENGTH.as_str()]);
+    let mut skip = vec![HOST.as_str(), CONTENT_LENGTH.as_str()];
+    if listing.is_some() {
+        // The listing is edited: ask for it uncompressed.
+        skip.push(ACCEPT_ENCODING.as_str());
+    }
+    let mut headers = relayed(&parts.headers, &skip);
     if let Some(auth) = &gw.auth {
         headers.insert(AUTHORIZATION, auth.clone());
     }
@@ -269,6 +377,30 @@ async fn forward(State(gw): State<Arc<Gateway>>, req: Request) -> Response {
         Ok(upstream) => {
             let status = upstream.status();
             eprintln!("[gateway] {line} -> {}", status.as_u16());
+            if let Some((field, keys)) = listing.filter(|_| status.is_success()) {
+                let headers = relayed(upstream.headers(), &[CONTENT_LENGTH.as_str()]);
+                let raw = match upstream.bytes().await {
+                    Ok(b) => b,
+                    Err(e) => return gateway_error(StatusCode::BAD_GATEWAY, &format!("gateway: upstream reply interrupted: {}", error_chain(&e))),
+                };
+                // Anything that is not the expected JSON is relayed as is.
+                let mut out = raw.clone();
+                if let Ok(mut json) = serde_json::from_slice::<Value>(&raw) {
+                    // Ollama's list has no "first model" convention of its own:
+                    // the alias target comes from /v1/models there too.
+                    let target = if field == "data" { gw.known_default() } else { gw.default_model().await };
+                    if let Some(target) = add_alias(&mut json, field, keys, target) {
+                        if gw.configured.is_none() {
+                            gw.discovered.lock().unwrap().get_or_insert(target);
+                        }
+                        out = json.to_string().into();
+                    }
+                }
+                let mut resp = Response::new(Body::from(out));
+                *resp.status_mut() = status;
+                *resp.headers_mut() = headers;
+                return resp;
+            }
             let headers = relayed(upstream.headers(), &[]);
             // Streamed as it arrives: SSE / NDJSON replies are not buffered.
             let mut resp = Response::new(Body::from_stream(upstream.bytes_stream()));
@@ -292,7 +424,20 @@ async fn probe(gw: &Gateway) {
         req = req.header(AUTHORIZATION, auth.clone());
     }
     match req.send().await {
-        Ok(r) if r.status().is_success() => eprintln!("[gateway] upstream reachable (GET /v1/models -> {})", r.status().as_u16()),
+        Ok(r) if r.status().is_success() => {
+            eprintln!("[gateway] upstream reachable (GET /v1/models -> {})", r.status().as_u16());
+            let list: Option<Value> = r.bytes().await.ok().and_then(|b| serde_json::from_slice(&b).ok());
+            let served = |m: &str| list.as_ref().and_then(|l| l.get("data")?.as_array().map(|a| a.iter().any(|e| e.get("id").and_then(Value::as_str) == Some(m))));
+            match (&gw.configured, list.as_ref().and_then(first_model)) {
+                (Some(m), _) if served(m) == Some(false) => eprintln!("[gateway] WARNING: {ALIAS} -> {m} (--default-model), which the upstream does not list"),
+                (Some(_), _) => {}
+                (None, Some(first)) => {
+                    eprintln!("[gateway] {ALIAS} -> {first} (first model of the upstream; choose another with --default-model)");
+                    *gw.discovered.lock().unwrap() = Some(first);
+                }
+                (None, None) => eprintln!("[gateway] WARNING: {ALIAS} is unresolved: the upstream lists no model (retried on first use, or pass --default-model)"),
+            }
+        }
         Ok(r) if matches!(r.status().as_u16(), 401 | 403) => {
             let hint = if gw.auth.is_some() { "the upstream rejected the API key" } else { "the upstream wants an API key: pass --key or CORUSCANT_GATEWAY_KEY" };
             eprintln!("[gateway] WARNING: GET /v1/models -> {} ({hint})", r.status().as_u16());
@@ -305,6 +450,7 @@ async fn probe(gw: &Gateway) {
 #[tokio::main]
 async fn main() {
     let mut key = env::var("CORUSCANT_GATEWAY_KEY").ok().filter(|k| !k.is_empty());
+    let mut default_model: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
     let mut args = env::args().skip(1);
     let mut flags = true;
@@ -318,7 +464,12 @@ async fn main() {
                 Some(v) => key = Some(v),
                 None => die("--key missing value"),
             },
+            "--default-model" if flags => match args.next() {
+                Some(v) => default_model = Some(v),
+                None => die("--default-model missing value"),
+            },
             "--" if flags => flags = false,
+            a if flags && a.starts_with("--default-model=") => default_model = Some(a["--default-model=".len()..].to_string()),
             a if flags && a.starts_with("--key=") => key = Some(a["--key=".len()..].to_string()),
             a if flags && a.starts_with('-') => die(&format!("unknown option '{a}' (see --help)")),
             _ => positional.push(arg),
@@ -351,7 +502,11 @@ async fn main() {
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .unwrap_or_else(|e| die(&format!("cannot initialise the HTTP client: {}", error_chain(&e))));
-    let gw = Arc::new(Gateway { client, base, auth });
+    let configured = default_model.map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+    if configured.as_deref() == Some(ALIAS) {
+        die(&format!("--default-model cannot be '{ALIAS}' itself"));
+    }
+    let gw = Arc::new(Gateway { client, base, auth, configured, discovered: Mutex::new(None) });
 
     let listener = tokio::net::TcpListener::bind(listen)
         .await
@@ -362,6 +517,9 @@ async fn main() {
         gw.base,
         if gw.auth.is_some() { "API key injected" } else { "no API key" }
     );
+    if let Some(m) = &gw.configured {
+        eprintln!("[gateway] {ALIAS} -> {m} (--default-model)");
+    }
     if !listen.ip().is_loopback() {
         eprintln!("[gateway] WARNING: {listen} is not a loopback address: every machine that can reach it uses the upstream (and its API key) without authentication");
     }
@@ -421,6 +579,49 @@ mod tests {
         assert!(is_self(&up("11434"), "0.0.0.0:11434".parse().unwrap()));
         assert!(!is_self(&up("11435"), listen));
         assert!(!is_self(&up("10.0.0.5"), listen));
+    }
+
+    #[test]
+    fn alias_listed_first() {
+        let list = || serde_json::json!({"object": "list", "data": [{"id": "a", "ctx": 1}, {"id": "b", "ctx": 2}]});
+        let ids = |l: &Value| l["data"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+
+        // nothing configured: the first model, copied under the alias name
+        let mut l = list();
+        assert_eq!(add_alias(&mut l, "data", &["id"], None).as_deref(), Some("a"));
+        assert_eq!(ids(&l), [ALIAS, "a", "b"]);
+        assert_eq!(l["data"][0]["ctx"], 1);
+
+        // configured target, listed or not
+        let mut l = list();
+        assert_eq!(add_alias(&mut l, "data", &["id"], Some("b".into())).as_deref(), Some("b"));
+        assert_eq!(l["data"][0]["ctx"], 2);
+        let mut l = list();
+        add_alias(&mut l, "data", &["id"], Some("zzz".into()));
+        assert_eq!(ids(&l), [ALIAS, "a", "b"]);
+
+        // never twice (chained gateways), nothing to alias in an empty list
+        add_alias(&mut l, "data", &["id"], None);
+        assert_eq!(ids(&l).len(), 3);
+        let mut empty = serde_json::json!({"data": []});
+        assert_eq!(add_alias(&mut empty, "data", &["id"], None), None);
+        assert_eq!(ids(&empty).len(), 0);
+
+        // Ollama /api/tags
+        let mut tags = serde_json::json!({"models": [{"name": "q:30b", "model": "q:30b", "size": 7}]});
+        add_alias(&mut tags, "models", &["name", "model"], None);
+        assert_eq!(tags["models"][0], serde_json::json!({"name": ALIAS, "model": ALIAS, "size": 7}));
+    }
+
+    #[test]
+    fn alias_request_detection() {
+        assert!(alias_request(br#"{"model":"coruscant-default","messages":[]}"#).is_some());
+        assert!(alias_request(br#"{"model":"other","messages":[{"content":"coruscant-default"}]}"#).is_none());
+        assert!(alias_request(b"coruscant-default not json").is_none());
+        // key order is kept when the body is re-serialised
+        let mut json = alias_request(br#"{"z":1,"model":"coruscant-default","a":0.7}"#).unwrap();
+        json["model"] = Value::from("real");
+        assert_eq!(json.to_string(), r#"{"z":1,"model":"real","a":0.7}"#);
     }
 
     #[test]
