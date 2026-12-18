@@ -6,9 +6,11 @@
 }: {
   home.stateVersion = "26.05";
 
+  # opencode (+ the `oc` short name), wired to --model / --api-key.
+  imports = [ ../../../common/opencode-home.nix ];
+
   home.packages = with pkgs; [
     radare2
-    opencode
     neovim
   ] ++ [
     inputs.llm-agents.packages.${system}.oh-my-opencode

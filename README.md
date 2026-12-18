@@ -16,21 +16,11 @@ A framework providing sandboxed & autonomous AI Agents that collaborate with hum
 - Unrestricted & autonomous agents via [omo](https://github.com/code-yeongyu/oh-my-openagent)
 - Collaborate with AI using [herdr](https://herdr.dev/)
 
-## Coruscant CLI
-
-`nix run .#` (the default app) runs a small Rust CLI that manages the harness
-configuration directory (opencode + omo provider configs: API keys, base
-URLs, models) mounted read-only into the VMs:
-
-```bash
-nix run .# init      # create ~/.coruscant skeleton (never overwrites existing files)
-nix run .# status    # resolved dir, files present/missing, VM link mapping
-```
-
 ## Gateway
 
 Every VM reaches the host's `127.0.0.1:11434` as `localhost:11434` and expects
-an LLM API there. `nix run .#gateway` puts **any** LLM service on that port:
+an LLM API there. `nix run .#gateway` (also the default app, `nix run .#`) puts **any** LLM
+service on that port:
 it connects to the service (OpenAI-compatible, Ollama, LiteLLM, OpenRouter),
 adds the API key itself, and serves it locally **without a key** - the key
 stays on the host, the VMs remain credential-less.
@@ -64,6 +54,12 @@ the model is chosen in one place, on the host, and no VM config depends on the
 provider. On a provider with a large catalogue (OpenRouter), set
 `--default-model`: the first listed model is rarely the one you want.
 
+In the VMs, `opencode` (short name: `oc`) only offers the models of that entry
+point: the opencode-hosted free models are disabled. `--model=NAME` on the
+`nix run` line makes opencode use `NAME` instead of `coruscant-default`
+(it must be served on the entry point), `--api-key` is passed along, and
+`--host-port=N` moves the entry point to host port `N`.
+
 Apart from that model, the gateway is a transparent reverse proxy: every path (`/v1/...`,
 `/api/...`), streamed replies included, is relayed as is. Lifecycle messages
 and one line per request go to stderr. Then, in another terminal (add
@@ -71,6 +67,8 @@ and one line per request go to stderr. Then, in another terminal (add
 
 ```bash
 nix run .#research                                   # opencode uses coruscant-default
+nix run .#research -- oc run "inspect this codebase" # `oc` = opencode, in every VM
+nix run .#research -- --model=qwen3:30b oc run "..." # opencode on another served model
 nix run --impure .#forensic -- dfir-autonomous       # same; --model=NAME picks another served model
 ```
 
@@ -131,6 +129,54 @@ nix run --impure .#forensic -- dfir-autonomous "analyse the case artifacts in /s
 nix run --impure .#forensic -- dfir-autonomous
 ```
 
+`dfir-autonomous` sizes omo for a **small local model** by default (one
+sequential analyst, shell/file tools only, one request at a time, a 49k-token
+working context): each of those limits answers a failure observed on a single
+GPU. With a strong hosted model behind the gateway, lift them with
+`--profile=remote` on the `nix run` line: omo's full tool set (sub-agent
+delegation included), its default concurrency and memory, no request queue,
+and the context window the model advertises. Supervision (resume, loop and
+stall detection, partial report) is the same in both profiles. Delegation and
+parallelism cost noticeably more tokens.
+
+```bash
+nix run --impure .#forensic -- --profile=remote dfir-autonomous
+```
+
+While it runs, `dfir-autonomous` prints a live feed of what the analyst does
+(omo's print mode itself is silent until the final answer): one line per
+thought, message, tool call and tool result, on stderr - the final answer
+stays alone on stdout. Sub-agents (remote profile) are followed too, their
+lines tagged with the task id. `CORUSCANT_FOLLOW=0` (in the guest) turns it off.
+
+```
+[omo 02:52:21] … Let's start by reading the dfir-workflow skill and examining /shared
+[omo 02:52:21] ▸ bash  ls -la /shared/ && find /shared -maxdepth 2 -type d | head -50  [ctx 10.7k]
+[omo 02:52:22] ✓ bash  7 lines, 311 chars
+```
+
+With `--profile=remote`, the default mission tells the analyst to delegate:
+it does the triage, then runs the per-domain analyses as parallel sub-agents
+(omo's `mass-ulw` skill, at most 6 at a time), verifies their findings and
+writes the report itself. Sub-agents cost tokens: `CORUSCANT_DELEGATE=0` (in
+the guest) keeps a single agent. The `local` profile never delegates.
+
+You can talk to the analyst while it works: on a terminal, type a message and
+press Enter. It is delivered at the analyst's next step (after the tool call
+in flight), like a message typed in omo's own interface; the run then carries
+on by itself. If the analyst asks a question, it is shown and your next line
+answers it (dismissed after 2 minutes without an answer). Ctrl-C still stops
+the run. `CORUSCANT_STEER=0` falls back to omo's print mode (no input); runs
+without a terminal (pipes, CI) always use it.
+
+In an interactive session (herdr), `dfir-autonomous` also opens a pane on the
+right running `zoe`: the session and its sub-agents as a live flow graph
+([zoetrope](https://github.com/Yunor743/zoetrope), fork with omo support).
+The pane is kept and reused by later runs; `CORUSCANT_ZOE=0` skips it.
+`dfir-follow` shows the text feed from any other pane, and both tools re-read
+a saved run: `dfir-follow <file.jsonl>` / `zoe <file.jsonl>` on
+`analysis/omo-logs/<run>/sessions/--shared--/`.
+
 Interactive collaboration stays on `opencode` + herdr (no command after `nix run --impure .#forensic`).
 
 #### Collecting the evidence (forensic)
@@ -145,28 +191,10 @@ shipped in this repository.
 
 #### Provider configuration (API keys / base URLs)
 
-The VM is credential-less by default. To inject provider configuration for
-omo and opencode, initialize the configuration directory with the coruscant
-CLI, fill in your keys, and run - the directory is mounted **read-only** at
-`/mnt/secrets` and linked into root's home at boot:
-
-```
-~/.coruscant/
-  omo/omo.jsonc            # optional: model_profile / agents / categories
-  omo/agent/auth.json      # provider API keys: {"openrouter": {"type": "api_key", "key": "..."}}
-  omo/agent/models.json    # providers + baseUrl + models (custom endpoints, LiteLLM proxies...)
-  omo/agent/settings.json  # defaultModel / defaultThinkingLevel
-  opencode/auth.json       # opencode provider keys
-  opencode/opencode.jsonc  # optional: overrides the baked opencode config
-```
-
-```bash
-nix run .#            # coruscant CLI (default app)
-nix run .#coruscant   # same, explicit
-nix run --impure .#forensic -- dfir-autonomous   # no CORUSCANT_SECRETS_DIR needed once ~/.coruscant exists
-```
-Override the location with `CORUSCANT_SECRETS_DIR`. Without the directory the
-runner injects nothing and the VM boots credential-less.
+The VMs are credential-less: no provider key or config is injected into them.
+Provider, API key and model are chosen on the host, with the [gateway](#gateway)
+(`nix run .#gateway -- --key ... --default-model ... <upstream>`); the VMs only
+see the key-less `localhost:11434` and its `coruscant-default` model.
 
 #### Local models (port 11434)
 
@@ -178,7 +206,7 @@ side stays 11434, so no guest configuration changes. On
 `forensic`, `dfir-autonomous` points **every omo agent** (main profile, agents,
 categories) at it and declares all served models. Model choice, in
 order: `--model=NAME` on the `nix run` line (must be served on 11434), then a
-user omo config in `~/.coruscant/omo/` (`omo.jsonc` or `agent/models.json`),
+omo config already present in `/root/.omo` (`omo.jsonc` or `agent/models.json`, written by hand inside the VM),
 then `coruscant-default` when served (the gateway), else the first model of
 `/v1/models` (Ollama: the most recently pulled). With
 no model on 11434, `dfir-autonomous` exits with an explicit error; a model that

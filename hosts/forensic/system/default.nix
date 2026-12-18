@@ -8,7 +8,6 @@
   imports = [
     ./microvm.nix
     ./dfir.nix
-    ../../common/harness-config.nix
     ../../common/host-port-forward.nix
   ];
 

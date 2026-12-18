@@ -58,7 +58,7 @@ emergency mode — expected, not a bug. The runner prints a warning when
 4. Exposes `apps.${system}.<name>` → `program = ${run}/bin/${name}`.
 
 The runner script is pure shell and does, in order:
-1. **Parse** `--cpu=`/`--ram=`/`--model=`/`--api-key=`/`--host-port=` (and the space-separated forms); removes them from `$@`.
+1. **Parse** `--cpu=`/`--ram=`/`--model=`/`--api-key=`/`--host-port=`/`--profile=` (and the space-separated forms); removes them from `$@`.
 2. `mktemp` a per-run dir `$RUN_ROOT`; create a fresh ext4 **store overlay** image
    (10 GiB) — the guest's writable `/nix/.rw-store`.
 3. **Port allocation**: choose a free host port in `[2222,5000]` while holding an
@@ -122,7 +122,21 @@ Critical decisions baked into the image that you MUST understand before editing:
 - `hosts/<host>/home/root/...` = home-manager for root: `opencode` config
   (`dotfiles/opencode/opencode.jsonc`, default model `coruscant/coruscant-default`
   = provider `coruscant` on `localhost:11434/v1`, i.e. the host's gateway),
-  `bash_profile` (cd /shared + herdr), packages (radare2, opencode, neovim, oh-my-opencode).
+  `bash_profile` (cd /shared + herdr), packages (radare2, neovim, oh-my-opencode).
+- `hosts/common/opencode-home.nix` (home-manager module, all hosts): installs
+  `opencode` behind a launcher plus `oc` (a symlink to it - real executables,
+  not shell aliases, so one-shot runs and herdr get them too). The launcher
+  turns the runner's `--model` (`/run/coruscant/model`, or `CORUSCANT_MODEL`)
+  into opencode's `model`/`small_model` on the `coruscant` provider and
+  `--api-key` into its `apiKey`, through `OPENCODE_CONFIG_CONTENT` (merged
+  over the baked config). Don't add
+  `opencode` to a host's `home.packages` again (bin collision). `--host-port`
+  needs nothing here: the guest side is always `localhost:11434`. The baked
+  config sets `disabled_providers: ["opencode"]`, removing the opencode-hosted
+  free models (big-pickle, `*-free`) from the model picker. opencode 2 runs a
+  background server that reads the inline config once at start: fine within a
+  VM run (the files are written before any launch), but a hand-exported
+  `CORUSCANT_MODEL` needs `opencode service restart`.
 - `hosts/common/host-port-forward.nix` (all hosts): `host-port-forward-11434`
   socat relay, guest `127.0.0.1:11434` -> slirp `10.0.2.2:11434` (= host loopback),
   so the host's model server (Ollama...) is `localhost:11434` in the guest.
@@ -136,6 +150,54 @@ Critical decisions baked into the image that you MUST understand before editing:
     forensic-specific `AGENTS.md` (the autonomous analyst reads artifacts from
     `/shared` and writes its typst report back to `/shared`).
   - `dfir-autonomous` (home package): runs **omo standalone** (oh-my-openagent, telemetry off) as the DEFAULT autonomous harness; opencode remains the interactive/collaborative harness behind herdr.
+  - `follow.py` (home, also the `dfir-follow` command): live one-line-per-event
+    feed of omo's session transcripts (`~/.omo/agent/sessions/**/*.jsonl`,
+    appended as omo goes; `omo -p` itself prints nothing until the end).
+    `dfir-autonomous` runs it with `--new --stderr` for the whole run (all
+    attempts) and stops it in its EXIT trap (SIGTERM = print the rest, exit);
+    `CORUSCANT_FOLLOW=0` disables. Feed on stderr, final answer on stdout:
+    keep the stream contract. Test: `python3 tests/dfir-follow.py`.
+  - `drive.py` (home): on a terminal (`[ -t 0 ]`, `CORUSCANT_STEER=0`
+    disables) each attempt runs `omo --mode rpc` instead of `omo -p`, still
+    under `supervise.py`. It sends the mission as a `prompt`, relays each line
+    typed by the operator as a `steer` (delivered at the next tool boundary),
+    and keeps print mode's contract: final answer alone on stdout, exit 0 only
+    when the `session_lifecycle` state settles on `done` with no queued
+    message (`failed`/`cancelled` -> 1; omo gone first -> the supervisor's
+    code, so 75/130 still work). `waiting_children` is not an end, so
+    delegated tasks are waited for. `Permission required` dialogs are
+    auto-allowed, other dialogs are shown and answered by the next typed line
+    (cancelled after 120 s). Without a terminal the print-mode line is used
+    unchanged. Test: `python3 tests/dfir-drive.py`; the path through
+    `systemd-run --pipe` has not been run in a VM yet.
+  - Delegation (remote profile, default mission only): omo's own prompt
+    delegates "only when the parallelism gain beats spawn and coordination
+    overhead", and a strong model ran the whole default mission alone (72
+    tool calls, one zoe node). The mission therefore carries
+    `delegation_rule`: triage by the main agent, then omo's `mass-ulw` skill
+    for per-domain child agents (max 6, one per domain, handoff files under
+    `/shared/analysis`), a verification wave, correlation and report kept by
+    the main agent, spawning pre-authorized. `CORUSCANT_DELEGATE=0` removes
+    it. Resume missions still say "do not delegate". The "never end your turn
+    while a task runs" rule is now only added in print mode (no terminal or
+    `CORUSCANT_STEER=0`). Not yet run on a real case.
+  - `zoe` (flake input `zoetrope` = github:Yunor743/zoetrope, fork with a
+    senpi/omo provider): TUI flow graph of a session. Run from a herdr pane
+    (`HERDR_PANE_ID` set, stdin a TTY), `dfir-autonomous` splits a pane to the
+    right (`herdr pane split`, id parsed from its JSON reply and kept in
+    `/run/coruscant/zoe-pane`) and starts `zoe` there (`herdr pane run`); a
+    later run reuses the pane and restarts zoe only if `herdr pane
+    process-info` no longer shows it. zoe follows the project's newest
+    session by itself. `CORUSCANT_ZOE=0` disables; never in one-shot runs (no
+    herdr). With the `local` profile the graph is a single node; sub-agents
+    appear with `--profile=remote`.
+  - Generated-config marker: `dfir-autonomous` touches
+    `/root/.omo/.coruscant-generated` after writing the omo config and only
+    treats `~/.omo/{omo.jsonc,agent/models.json}` as a hand-written config
+    when the marker is absent. omo rewrites both files itself, so without the
+    marker the SECOND run of a VM session took the generated config for a
+    user one: no regeneration, no tool allowlist, and omo refused to start
+    ("context window is 49152 tokens and starting needs 54164").
   - `dfir-inventory` (system package): prints the per-tool integration report
     (tool / status / version / binary).
   - `COLLECT.md` + `collect/{windows,linux,macos,mobile,kit-manifest}.md`:
@@ -177,9 +239,8 @@ Critical decisions baked into the image that you MUST understand before editing:
 - **Concurrency**: each run is fully isolated (port + overlay + QMP socket + 9p
   share). Two `nix run` can coexist; the `flock` prevents port races. The shared
   project dir (`/shared`) is the only thing shared between concurrent instances.
-- **Default app**: `nix run .#` runs the `coruscant` Rust CLI (crates/coruscant),
-  NOT a VM host - it manages the harness configuration directory
-  (`init`/`status`, resolved from `$CORUSCANT_SECRETS_DIR` else `~/.coruscant`).
+- **Default app**: `nix run .#` runs the gateway (same as `.#gateway`), NOT a
+  VM host.
   VM hosts are `nix run .#research`, `.#reverse`, `nix run --impure .#forensic`.
 - **Gateway app**: `nix run .#gateway -- [--key KEY] [--default-model M] <upstream> [<listen>]`
   (crates/gateway, axum + reqwest/rustls) is a host-side transparent HTTP
@@ -205,12 +266,36 @@ Critical decisions baked into the image that you MUST understand before editing:
   (else the first model, for a plain server without gateway). Other bodies
   are never parsed. It refuses an upstream equal to its own listen socket. Pure build (no
   `--impure` needed). Test with `cargo test` in `crates/gateway`.
-- **Secrets share (forensic)**: when `$CORUSCANT_SECRETS_DIR` (default
-  `~/.coruscant`) exists, the runner injects a second read-only 9p share
-  (`mount_tag=host-secrets`, `fsdev id=fs2`) mounted at `/mnt/secrets`; the
-  `harness-config-link` service symlinks the omo/opencode provider configs into
-  `/root`. `/root` is ephemeral - the links are recreated every boot. Without
-  the directory nothing is injected (credential-less default).
+- **No host config injection**: the former `~/.coruscant` /
+  `CORUSCANT_SECRETS_DIR` secrets share (`host-secrets` 9p, `/mnt/secrets`,
+  `harness-config-link`) and the `coruscant init`/`status` CLI were removed.
+  Provider, key and model are chosen on the host with the gateway; guests get
+  no credentials and no host-provided harness config. Don't reintroduce it:
+  a user opencode config replacing the baked one silently dropped the
+  `coruscant` provider and re-enabled opencode's free models.
+- **`--profile=local|remote`** (runner -> `/run/coruscant/profile`, or
+  `CORUSCANT_PROFILE` in the guest; default `local`) selects how
+  `dfir-autonomous` generates the omo config. EVERYTHING described below as
+  the "generated local config" (HAProxy queue on 11435, concurrency 1, memory
+  off, 7-tool allowlist, codemode off, 49152 context, compaction sizes) is the
+  `local` profile and must stay as is: each limit answers an observed failure
+  on a single-GPU server. `remote` (strong hosted model behind the gateway)
+  writes instead: provider `baseUrl` on 11434 (no queue), `contextWindow` /
+  `maxTokens` from the `/v1/models` entry (`context_length`,
+  `top_provider.max_completion_tokens` capped at 32768; else 128000 / 16384 -
+  the gateway's `coruscant-default` entry is a copy of its target's, so it
+  carries them), only the 30-min timeouts in `settings.json`, agents and
+  categories still pinned to the gateway model, and no `--tools` allowlist
+  (delegation works). Validated on OpenRouter with a 2-sub-agent mission.
+  Print mode exits when the main agent ends its turn, even with delegated
+  tasks still running ("N background task(s) keep running under session"),
+  and the supervisor then kills them: `run_with_resume` tees omo's stdout,
+  turns that message into rc 75 (resume), and the remote missions carry a
+  rule telling the agent to block on its tasks. Task children live in
+  `~/.omo/agent/projects/*/senpi-task/children/<task>/sessions/` (not under
+  `sessions/`): `follow.py` tails them and `save_logs` copies `projects/` next
+  to `sessions/` so `zoe` finds them. `supervise.py`'s repeated-call detection
+  only reads root sessions.
 - **`--host-port=N`** (runner, all hosts; default 11434) changes the HOST
   port behind the guest's `localhost:11434`. Like `--model`, it is written
   once SSH is up (`/run/coruscant/host-port`), then the runner restarts
@@ -222,7 +307,7 @@ Critical decisions baked into the image that you MUST understand before editing:
   via `hostfwd` (that is host->guest only). `dfir-autonomous` writes
   `/root/.omo/{omo.jsonc,agent/models.json,agent/settings.json}` for a `local`
   provider on it (placeholder `apiKey`: omo hides providers without
-  credentials) unless the user linked their own omo config - detection runs
+  credentials) unless an omo config already exists in `/root/.omo` (hand-written in the VM) - detection runs
   BEFORE `omo setup`, which writes into `~/.omo` itself.
   The generated forensic provider uses `127.0.0.1:11435/v1`: HAProxy in
   `hosts/forensic/system/default.nix` queues complete HTTP requests to the

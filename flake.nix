@@ -14,6 +14,12 @@
       url = "github:numtide/llm-agents.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # zoetrope fork that reads senpi/omo sessions: live flow graph of an
+    # autonomous run (`zoe` in the forensic VM).
+    zoetrope = {
+      url = "github:Yunor743/zoetrope";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # omo standalone (oh-my-openagent orchestrator binary), vendored from the
     # upstream release - see omo-flake/flake.nix for the packaging notes.
     omo-flake = {
@@ -26,21 +32,7 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
 
-      # The coruscant CLI: default app of the flake (nix run .#). It manages
-      # the harness configuration directory (~/.coruscant) that the runner
-      # mounts read-only into the VMs.
-      coruscant = pkgs.rustPlatform.buildRustPackage {
-        pname = "coruscant";
-        version = "0.1.0";
-        src = ./crates/coruscant;
-        cargoLock.lockFile = ./crates/coruscant/Cargo.lock;
-        meta = {
-          description = "Coruscant CLI: init and inspect the harness config mounted read-only into the VMs";
-          mainProgram = "coruscant";
-        };
-      };
-
-      # The gateway (nix run .#gateway): exposes a remote LLM service on a
+      # The gateway (nix run .#gateway, also the default app): exposes a remote LLM service on a
       # local key-less port (default 127.0.0.1:11434, the port every VM
       # reaches through host-port-forward-11434), adding the API key itself.
       gateway = pkgs.rustPlatform.buildRustPackage {
@@ -109,6 +101,11 @@
               # /run/coruscant/host-port once SSH is up; the guest relay
               # (host-port-forward-11434) is then restarted to pick it up.
               HOST_PORT_SPEC=""
+              # --profile=local|remote: how forensic's dfir-autonomous sizes
+              # omo. local (default) = one sequential analyst, bounded for a
+              # small model on a single GPU; remote = omo's full orchestration
+              # for a strong hosted model. Written to /run/coruscant/profile.
+              PROFILE_SPEC=""
               REST=()
               while [ "$#" -gt 0 ]; do
                 case "$1" in
@@ -132,6 +129,11 @@
                   --api-key)
                     if [ "$#" -lt 2 ]; then echo "[coruscant] --api-key missing value" >&2; exit 1; fi
                     API_KEY_SPEC="$2"; shift 2 ;;
+                  --profile=*)
+                    PROFILE_SPEC="''${1#--profile=}"; shift ;;
+                  --profile)
+                    if [ "$#" -lt 2 ]; then echo "[coruscant] --profile missing value" >&2; exit 1; fi
+                    PROFILE_SPEC="$2"; shift 2 ;;
                   --host-port=*)
                     HOST_PORT_SPEC="''${1#--host-port=}"; shift ;;
                   --host-port)
@@ -143,6 +145,10 @@
               done
               set -- "''${REST[@]}"
 
+              if [ -n "$PROFILE_SPEC" ] && [ "$PROFILE_SPEC" != local ] && [ "$PROFILE_SPEC" != remote ]; then
+                echo "[coruscant] Invalid --profile: '$PROFILE_SPEC' (expect local or remote)" >&2
+                exit 1
+              fi
               if [ -n "$HOST_PORT_SPEC" ]; then
                 if ! [[ "$HOST_PORT_SPEC" =~ ^[0-9]{1,5}$ ]] || [ "$((10#$HOST_PORT_SPEC))" -lt 1 ] || [ "$((10#$HOST_PORT_SPEC))" -gt 65535 ]; then
                   echo "[coruscant] Invalid --host-port: '$HOST_PORT_SPEC' (expect a port in [1,65535])" >&2
@@ -259,20 +265,6 @@
                 "''${CPU_N}" \
                 > "$ARGS_FILE"
 
-              # Optional read-only secrets share: harness provider configs
-              # (omo / opencode: API keys, base URLs, model settings). Opt-in
-              # via CORUSCANT_SECRETS_DIR; injected only when the directory
-              # exists so the default stays credential-less.
-              SECRETS_DIR="''${CORUSCANT_SECRETS_DIR:-$HOME/.coruscant}"
-              if [ -d "$SECRETS_DIR" ]; then
-                printf '%s\n' \
-                  "-fsdev" \
-                  "local,id=fs2,path=''${SECRETS_DIR},security_model=none,readonly=true" \
-                  "-device" \
-                  "virtio-9p-device,fsdev=fs2,mount_tag=host-secrets" \
-                  >> "$ARGS_FILE"
-                echo "[coruscant] secrets share injected from $SECRETS_DIR (read-only)" >&2
-              fi
               export CORUSCANT_EXTRA_ARGS_FILE="$ARGS_FILE"
               LOG="$RUN_ROOT/boot.log"
 
@@ -329,6 +321,13 @@
                   -o LogLevel=ERROR \
                   root@127.0.0.1 "mkdir -p /run/coruscant && printf %s $(printf '%q' "$MODEL_SPEC") > /run/coruscant/model"
                 echo "[coruscant] model: $MODEL_SPEC" >&2
+              fi
+              if [ -n "$PROFILE_SPEC" ]; then
+                sshpass -p "$PASSWORD" ssh -p "$SSH_PORT" \
+                  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                  -o LogLevel=ERROR \
+                  root@127.0.0.1 "mkdir -p /run/coruscant && printf %s $PROFILE_SPEC > /run/coruscant/profile"
+                echo "[coruscant] profile: $PROFILE_SPEC" >&2
               fi
               if [ -n "$HOST_PORT_SPEC" ]; then
                 sshpass -p "$PASSWORD" ssh -p "$SSH_PORT" \
@@ -389,16 +388,16 @@
       };
     in {
       nixosConfigurations = builtins.mapAttrs (_: h: h.nixosConfiguration) hosts;
-      packages.${system} = { inherit coruscant gateway; };
+      packages.${system} = { inherit gateway; };
       apps.${system} = (builtins.mapAttrs (_: h: h.app) hosts) // {
         gateway = {
           type = "app";
           program = "${gateway}/bin/gateway";
         };
-        # Default app: the coruscant CLI (nix run .#), not a VM host.
+        # Default app: the gateway (nix run .#), not a VM host.
         default = {
           type = "app";
-          program = "${coruscant}/bin/coruscant";
+          program = "${gateway}/bin/gateway";
         };
       };
     };

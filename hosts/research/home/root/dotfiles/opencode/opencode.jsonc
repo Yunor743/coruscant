@@ -5,6 +5,9 @@
   // model name "coruscant-default" whatever the upstream provider is.
   "model": "coruscant/coruscant-default",
   "small_model": "coruscant/coruscant-default",
+  // No opencode-hosted (Zen) provider: its free models (big-pickle, ...)
+  // would otherwise be offered in the model picker without any key.
+  "disabled_providers": ["opencode"],
   "plugin": [
     "oh-my-openagent"
   ],
