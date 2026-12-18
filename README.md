@@ -115,7 +115,7 @@ nix run .#research -- ls /shared
 
 ```
 
-The command runs in `/shared` (the directory `nix run` was launched from, shared via 9p) with `opencode` and other home packages on `PATH`. No extra arguments keeps the interactive session mode.
+The command runs in `/shared` (the directory `nix run` was launched from, shared via 9p) with `opencode` and other home packages on `PATH`. No extra arguments keeps the interactive session mode. The share is mounted with read-ahead (`cache=readahead`, large `msize`), so tools reading multi-GB artifacts in small buffers (`sha256sum`, `grep`) run at hundreds of MB/s instead of a few.
 
 #### Autonomous mode (forensic)
 

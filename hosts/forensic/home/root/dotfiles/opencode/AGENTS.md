@@ -45,7 +45,11 @@ You are the autonomous forensic analyst of a NixOS DFIR microvm (coruscant-foren
    background (`nohup <cmd> > /shared/analysis/<tool>/run.log 2>&1 &`). Return
    from that cell and poll for completion in separate cells. Do not await the
    entire long command in one short-lived cell. `bash` is not a direct tool
-   when codemode is enabled.
+   when codemode is enabled. When the shell tool has a tracked background
+   option (`run_in_background`), use it instead of `nohup ... &`: detached
+   processes were killed silently under omo. A wait loop must also stop when
+   the watched process is gone. On a multi-GB artifact run one reader at a
+   time and feed small-buffer tools through `dd bs=4M`.
 6. **Checkpoint and finish**: write findings and evidence references to
    `/shared/analysis/findings/` as each lead is checked, and keep `CASE.md`
    current. Delegated tasks must write their conclusions before returning.

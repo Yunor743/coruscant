@@ -34,7 +34,8 @@
     options = [
       "trans=virtio"
       "version=9p2000.L"
-      "msize=65536"
+      "msize=1048576"
+      "cache=readahead"
       "x-systemd.after=systemd-modules-load.service"
     ];
   };

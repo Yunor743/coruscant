@@ -436,6 +436,16 @@ Critical decisions baked into the image that you MUST understand before editing:
   (`future` refuses >= 3.13); its two uncached deps (`jsbeautifier`,
   `editorconfig`) are built with `doCheck = false`. When adding a python tool,
   check `nix build --dry-run`: no `python3.12-*` derivation should be built.
+- **`/shared` mount options matter for big artifacts**: `cache=readahead` +
+  `msize=1048576` (the kernel clamps it to 512000 on virtio). With the former
+  `msize=65536` and no cache, every `read()` was one synchronous 9p round trip:
+  `sha256sum` (32 KB buffers) got 5-9 MB/s on a 61 GB RAM dump and an
+  investigation stalled for hours. Measured after the change on a 3 GB file:
+  ~500 MB/s with 4 KB reads. Don't drop these options. Related mission rules
+  (`long_tools_rule`, guest AGENTS.md rule 5): tracked background commands
+  (`run_in_background`) instead of `nohup ... &` (detached jobs were killed
+  silently in a hosted omo session; cause not identified), wait loops that
+  stop when the watched process is gone, one reader at a time on multi-GB files.
 - Guest root SSH password: `coruscant` (used by `sshpass` in the runner).
 
 ## Keep in sync
