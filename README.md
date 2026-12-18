@@ -161,13 +161,17 @@ it does the triage, then runs the per-domain analyses as parallel sub-agents
 writes the report itself. Sub-agents cost tokens: `CORUSCANT_DELEGATE=0` (in
 the guest) keeps a single agent. The `local` profile never delegates.
 
-You can talk to the analyst while it works: on a terminal, type a message and
-press Enter. It is delivered at the analyst's next step (after the tool call
-in flight), like a message typed in omo's own interface; the run then carries
-on by itself. If the analyst asks a question, it is shown and your next line
-answers it (dismissed after 2 minutes without an answer). Ctrl-C still stops
-the run. `CORUSCANT_STEER=0` falls back to omo's print mode (no input); runs
-without a terminal (pipes, CI) always use it.
+On a terminal, `dfir-autonomous` shows omo's own interface instead of that
+feed: you follow the analyst there and type to it (Enter sends a message, it
+is read at the analyst's next step; Escape interrupts the turn). The run
+stays autonomous: when the analyst is done the interface closes by itself and
+`dfir-autonomous` carries on (report check, resumes, final answer). Leaving
+the interface (`/quit`) does not stop the analyst; the run then waits in the
+pane, Ctrl-C stops it, and the printed `omo --attach ...` command reopens
+the interface from another pane. `CORUSCANT_UI=0` (in the guest) goes back to
+the text feed, where a typed line + Enter is still relayed to the analyst
+(`CORUSCANT_STEER=0` disables that too). Runs without a terminal (pipes, CI)
+always use the feed alone.
 
 In an interactive session (herdr), `dfir-autonomous` also opens a pane on the
 right running `zoe`: the session and its sub-agents as a live flow graph

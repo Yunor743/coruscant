@@ -90,6 +90,16 @@
         if [ -z "$requested" ] && [ ! -e "$generated_marker" ] && { [ -e /root/.omo/omo.jsonc ] || [ -e /root/.omo/agent/models.json ]; }; then
           user_omo_config=1
         fi
+        # On a terminal, each attempt is a session held by omo's host and
+        # the pane shows omo's own interface attached to it (follow the
+        # analyst, type to it), instead of print mode plus the text feed.
+        # CORUSCANT_UI=0 keeps the text feed. A hand-written omo config is
+        # left alone, so it stays on the feed too (the interface path needs
+        # the two extensions added to the generated settings below).
+        ui_mode=0
+        if [ -t 0 ] && [ -t 1 ] && [ "$user_omo_config" -eq 0 ] && [ "''${CORUSCANT_UI:-1}" != 0 ]; then
+          ui_mode=1
+        fi
         # omo setup imports the skills (and providers) of the OpenCode setup
         # into omo's agent config.
         omo setup --yes >/dev/null 2>&1 || true
@@ -152,14 +162,11 @@
             models: [$meta[] | {id: .id, name: .id, contextWindow: (.ctx // 128000),
               maxTokens: ([(.out // 16384), 32768] | min), samplingParams: $sampling}]
           }}}' > /root/.omo/agent/models.json
-          # Only the generous timeouts are kept; tools, compaction and
-          # extensions stay at omo's defaults.
-          jq -n --arg m "$model" '{
-            defaultModel: $m,
-            httpIdleTimeoutMs: 1800000,
-            retry: {provider: {timeoutMs: 1800000, streamStartTimeoutMs: 1800000,
-              streamRetryTimeoutMs: 1800000, keepAliveTimeoutMs: 0}}
-          }' > /root/.omo/agent/settings.json
+          # Everything else stays at omo's defaults: tools, compaction,
+          # extensions, and the request timeouts (5 min) - the 30-min ones
+          # of the local profile only make sense for a slow local model, and
+          # would leave a stuck hosted request hanging for half an hour.
+          jq -n --arg m "$model" '{defaultModel: $m}' > /root/.omo/agent/settings.json
           # Every agent and category still has to name the gateway model:
           # omo's built-in choices are hosted models the guest has no key for.
           jq -n --arg m "$model" '{
@@ -220,6 +227,25 @@
             memory: {enabled: false, reflection: {category: "architect"}, facts: {model: $m}}
           }' > /root/.omo/omo.jsonc
           fi
+          # A session opened on the host takes no command line: what `-e`
+          # and `--tools` give print mode comes from the settings there
+          # (bounded-output, and tool-allowlist reading ~/.omo/coruscant-tools).
+          rm -f /root/.omo/coruscant-tools
+          if [ "$ui_mode" -eq 1 ]; then
+            jq --arg a ${./bounded-output.mjs} --arg b ${./tool-allowlist.mjs} '. + {extensions: [$a, $b]}' \
+              /root/.omo/agent/settings.json > /root/.omo/agent/settings.json.new
+            mv /root/.omo/agent/settings.json.new /root/.omo/agent/settings.json
+            if [ "$profile" = local ]; then
+              printf %s "read,bash,edit,write,grep,find,ls" > /root/.omo/coruscant-tools
+              # omo admits a session against ALL tool schemas (18k), before
+              # any extension can trim them: 3266 + 18130 + four 8192 reserves
+              # = 54164 > 49152, "cannot start". Dropping the speculative
+              # compaction lead (one of the four) lets it in at 45972; the
+              # requests themselves then carry the 7 allowed tools only.
+              jq '.compaction.speculativeEnabled = false' /root/.omo/agent/settings.json > /root/.omo/agent/settings.json.new
+              mv /root/.omo/agent/settings.json.new /root/.omo/agent/settings.json
+            fi
+          fi
           : > "$generated_marker"
           echo "dfir-autonomous: all omo agents -> $model @ host:$host_port (profile: $profile)" >&2
         fi
@@ -261,7 +287,7 @@
           fi
         fi
         follow_pid=""
-        if [ "''${CORUSCANT_FOLLOW:-1}" != 0 ]; then
+        if [ "''${CORUSCANT_FOLLOW:-1}" != 0 ] && [ "$ui_mode" -eq 0 ]; then
           mkdir -p /root/.omo/agent/sessions
           ${pkgs.python3}/bin/python3 ${./follow.py} --new --stderr &
           follow_pid=$!
@@ -292,6 +318,51 @@
           [ -s /shared/report/report.pdf ] && [ /shared/report/report.pdf -nt "$started_marker" ] &&
             pdfinfo /shared/report/report.pdf 2>/dev/null | awk '/^Pages:/ { valid = ($2 > 0) } END { exit !valid }'
         }
+        # One attempt behind omo's interface. The supervised part opens the
+        # session on a host of its own and waits for its real end
+        # (host-attempt.py); meanwhile the interface is attached in the
+        # foreground and is closed when the attempt is over. Leaving the
+        # interface does not stop the analyst: the run goes on, Ctrl-C stops it.
+        ui_attempt() {
+          local mission_file ref_file rc_file tui_file sock waiter rc ref
+          mission_file="$(mktemp)"; ref_file="$(mktemp)"; rc_file="$(mktemp)"; tui_file="$(mktemp)"
+          printf %s "$1" > "$mission_file"
+          # A fresh socket per attempt: the host dies with the attempt's cgroup.
+          mkdir -p /run/coruscant
+          sock="/run/coruscant/omo-$$-$RANDOM.sock"
+          (
+            rc=0
+            CORUSCANT_PROGRESS_TIMEOUT="$2" ${pkgs.python3}/bin/python3 ${./supervise.py} \
+              ${pkgs.python3}/bin/python3 ${./host-attempt.py} "$sock" "$mission_file" "$ref_file" > "$attempt_out" || rc=$?
+            echo "$rc" > "$rc_file"
+            # Close the interface, also one that is only just starting.
+            for _ in 1 2 3 4 5 6; do
+              tui="$(cat "$tui_file" 2>/dev/null || true)"
+              if [ -n "$tui" ]; then kill "$tui" 2>/dev/null || true; fi
+              sleep 0.5
+            done
+          ) &
+          waiter=$!
+          while [ ! -s "$ref_file" ] && [ ! -s "$rc_file" ]; do sleep 0.5; done
+          if [ -s "$ref_file" ] && [ ! -s "$rc_file" ]; then
+            ref="$(cat "$ref_file")"
+            # shellcheck disable=SC2016 # expanded by the inner shell
+            bash -c 'echo $$ > "$1"; exec omo --attach "$2" --session "$3"' _ "$tui_file" "$sock" "$ref" || true
+            : > "$tui_file"
+            stty sane 2>/dev/null || true
+            # Leave the interface's screen behind: the lines that follow
+            # (final answer, lifecycle messages) start on a clean pane.
+            printf '\033[?1049l\033[?25h\033[2J\033[H' >&2
+            if [ ! -s "$rc_file" ]; then
+              echo "dfir-autonomous: interface closed, the analyst keeps working. Ctrl-C stops the run; reopen the interface from another pane with: omo --attach $sock --session $ref" >&2
+            fi
+          fi
+          wait "$waiter" || true
+          rc="$(cat "$rc_file" 2>/dev/null || true)"
+          cat "$attempt_out"
+          rm -f "$mission_file" "$ref_file" "$rc_file" "$tui_file"
+          return "''${rc:-1}"
+        }
         run_with_resume() {
           local mission="$1" resume_mission="$2" require_report="''${3:-0}" rc=0 attempt=0
           # A local sequential analyst only needs filesystem and shell tools.
@@ -307,7 +378,9 @@
             # Custom missions need not produce case checkpoints.
             local progress_timeout="''${CORUSCANT_PROGRESS_TIMEOUT:-5400}"
             if [ "$require_report" -eq 0 ]; then progress_timeout="''${CORUSCANT_PROGRESS_TIMEOUT:-0}"; fi
-            if [ -t 0 ] && [ "''${CORUSCANT_STEER:-1}" != 0 ]; then
+            if [ "$ui_mode" -eq 1 ]; then
+              ui_attempt "$mission" "$progress_timeout" || rc=$?
+            elif [ -t 0 ] && [ "''${CORUSCANT_STEER:-1}" != 0 ]; then
               # On a terminal, drive omo over its RPC mode instead of print
               # mode: same session, same exit contract, and a line typed
               # during the run is relayed to the analyst (drive.py).

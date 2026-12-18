@@ -157,7 +157,34 @@ Critical decisions baked into the image that you MUST understand before editing:
     attempts) and stops it in its EXIT trap (SIGTERM = print the rest, exit);
     `CORUSCANT_FOLLOW=0` disables. Feed on stderr, final answer on stdout:
     keep the stream contract. Test: `python3 tests/dfir-follow.py`.
-  - `drive.py` (home): on a terminal (`[ -t 0 ]`, `CORUSCANT_STEER=0`
+  - Interface mode (`ui_mode`: stdin and stdout are terminals, generated omo
+    config, `CORUSCANT_UI` != 0): an attempt is a session held by omo's host,
+    with omo's own interface attached in the pane. `ui_attempt` runs
+    `host-attempt.py` under `supervise.py` in the background (`omo host
+    session open --socket /run/coruscant/omo-<pid>-<rand>.sock --prompt
+    @file`, then polls `omo host session state` every 10 s until the
+    lifecycle is `done`/`failed`/`cancelled` twice in a row with nothing
+    queued; prints the last assistant text; exit 0 only for `done`) and
+    `omo --attach <socket> --session <durable id>` in the foreground, killed
+    when the attempt ends (then `stty sane` + screen reset). The host is
+    started by `open` inside the attempt's systemd unit, so it dies with the
+    cgroup; hence one socket per attempt. `/quit` in the interface leaves the
+    session running: the script then waits, Ctrl-C gives 130. No text feed in
+    this mode (it would garble the interface). A hosted session takes no
+    command line, so the generated `settings.json` gets `extensions:
+    [bounded-output.mjs, tool-allowlist.mjs]`; the latter applies
+    `~/.omo/coruscant-tools` (the local profile's 7 tools) with
+    `pi.setActiveTools` at `session_start`. omo admits a session against ALL
+    tool schemas before that (54164 > 49152, "cannot start"), so the local
+    profile also sets `compaction.speculativeEnabled: false` in this mode
+    (drops one 8192 reserve -> 45972); requests then measure ~10k prompt
+    tokens, as with `--tools`. Do not start the host yourself (`--listen`,
+    `--internal-rpc-host-supervisor`): `host session open` refuses it
+    (`capability`). Socket paths must stay under 103 bytes. Validated in a
+    VM with the local profile (message typed in the interface taken into
+    account, auto-close, `/quit` + Ctrl-C); not yet with `remote`, a resume,
+    or a full default mission.
+  - `drive.py` (home): fallback when `CORUSCANT_UI=0` on a terminal (`[ -t 0 ]`, `CORUSCANT_STEER=0`
     disables) each attempt runs `omo --mode rpc` instead of `omo -p`, still
     under `supervise.py`. It sends the mission as a `prompt`, relays each line
     typed by the operator as a `steer` (delivered at the next tool boundary),
@@ -284,7 +311,8 @@ Critical decisions baked into the image that you MUST understand before editing:
   `maxTokens` from the `/v1/models` entry (`context_length`,
   `top_provider.max_completion_tokens` capped at 32768; else 128000 / 16384 -
   the gateway's `coruscant-default` entry is a copy of its target's, so it
-  carries them), only the 30-min timeouts in `settings.json`, agents and
+  carries them), omo's default request timeouts (5 min; the 30-min ones are local-profile
+  only, `settings.json` holds just `defaultModel`), agents and
   categories still pinned to the gateway model, and no `--tools` allowlist
   (delegation works). Validated on OpenRouter with a 2-sub-agent mission.
   Print mode exits when the main agent ends its turn, even with delegated

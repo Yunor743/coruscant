@@ -19,7 +19,7 @@ assert replaced == 1, 'supervisor invocation not found: update this pattern'
 # writeShellApplication: the attempt's status must survive `| tee`).
 # CORUSCANT_STEER=0: always the print-mode branch, also when the test itself
 # runs on a terminal (the RPC branch, drive.py, has tests/dfir-drive.py).
-PRELUDE = 'set -u\nset -o pipefail\nprofile=local\nattempt_out="$(mktemp)"\nCORUSCANT_STEER=0\n'
+PRELUDE = 'set -u\nset -o pipefail\nprofile=local\nattempt_out="$(mktemp)"\nCORUSCANT_STEER=0\nui_mode=0\n'
 cases = [
     ('no PDF despite exit 0', 'omo() { return 0; }; report_done() { return 1; }', 1, 1, 4),
     ('successful report', 'omo() { return 0; }; report_done() { return 0; }', 1, 0, 1),
