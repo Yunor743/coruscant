@@ -420,7 +420,11 @@
             echo "dfir-autonomous: mission incomplete (rc=$rc), resuming ($attempt/$max_resumes)" >&2
             mission="$resume_mission"
             if [ "$require_report" -eq 1 ] || [ "$rc" -eq 75 ]; then
-              mission="$mission The last attempt failed to finish. Work sequentially; do not delegate more tasks. FIRST read CASE.md and the report template, then WRITE AND COMPILE report/report.typ to report/report.pdf within your next ten tool calls. Use existing evidence and state uncertainties and missing checks explicitly. Do not read archived transcripts or start any new parser before this draft exists. Then perform targeted checks and update the draft. Document unresolved questions and analysis coverage honestly; never claim an unperformed verification. Do not repeat a failed command more than twice without changing the approach."
+              local retry_mode="Work sequentially; do not delegate more tasks."
+              # A remote session starts with the mass-ulw keyword: no
+              # contradicting order, only a narrower scope.
+              if [ "$profile" = remote ]; then retry_mode="Delegate only checks that are still missing, and wait for them."; fi
+              mission="$mission The last attempt failed to finish. $retry_mode FIRST read CASE.md and the report template, then WRITE AND COMPILE report/report.typ to report/report.pdf within your next ten tool calls. Use existing evidence and state uncertainties and missing checks explicitly. Do not read archived transcripts or start any new parser before this draft exists. Then perform targeted checks and update the draft. Document unresolved questions and analysis coverage honestly; never claim an unperformed verification. Do not repeat a failed command more than twice without changing the approach."
             fi
           done
         }
@@ -434,7 +438,18 @@
         # triage -> domains in parallel -> verification -> report).
         # CORUSCANT_DELEGATE=0 keeps the single-agent behaviour.
         delegation_rule=""
+        # "mass ulw loop" at the very start of a prompt is omo's keyword for
+        # its mass-ulw and ulw-loop skills (the plugin answers with one
+        # skill pointer each, ~700 tokens). EVERY session started in the
+        # remote profile begins with it: default, custom and resume missions.
+        # Not the local profile: both skills drive the workflow/task tools
+        # from eval cells, which its 7-tool allowlist does not have.
+        mission_prefix=""
         if [ "$profile" = remote ]; then
+          mission_prefix="mass ulw loop "
+          # ulw-loop is written for code: a git worktree per goal, merged at
+          # each checkpoint. A case directory has neither.
+          long_tools_rule="$long_tools_rule /shared is a case directory, not a git repository: skip the worktree, branch and merge steps of the ulw-loop skill; a goal is complete when its evidence is saved under /shared/analysis."
           if [ "''${CORUSCANT_DELEGATE:-1}" != 0 ]; then
             delegation_rule=" Delegate: this case is fan-out work. Do the triage yourself, then load the mass-ulw skill and run the per-domain analyses (for example event logs, filesystem and MFT, registry and persistence, memory, network, user activity - whichever domains the artifacts actually cover) as parallel child agents, each with a self-contained prompt, its own output directory under /shared/analysis/ and a handoff file of findings with evidence references; then a verification wave applying the findings-verification skill, and keep the timeline correlation and the final report for yourself. Use at most 6 child agents at a time and one child per domain, not per file. You are already authorized to spawn them: do not ask for authorization. A domain with nothing to analyse gets no child."
           fi
@@ -447,7 +462,7 @@
         fi
         resume_context="A previous autonomous session on this case was interrupted. Its outputs are in /shared/analysis (read /shared/analysis/CASE.md, /shared/analysis/findings/ and /shared/analysis/command-log.md first if they exist). Prior transcripts are archived under analysis/omo-logs/*/sessions; use targeted searches if a conclusion was not saved elsewhere, never load entire transcripts. Reuse complete, valid tool outputs; rerun only incomplete or invalid outputs. Continue the work from where it stopped."
         if [ "$#" -gt 0 ]; then
-          run_with_resume "$* $long_tools_rule" "$resume_context Continue the previous mission: $* $long_tools_rule"
+          run_with_resume "$mission_prefix$* $long_tools_rule" "$mission_prefix$resume_context Continue the previous mission: $* $long_tools_rule"
           exit $?
         fi
         # No mission given: run the default end-to-end DFIR investigation
@@ -455,8 +470,8 @@
         # skills installed for the agent).
         echo "dfir-autonomous: no mission given, using the default DFIR investigation mission" >&2
         report_steps="cross-validate every finding (findings-verification skill), then produce the final investigation report following the dfir-report skill: copy /etc/dfir/report-template.typ to /shared/report/report.typ, fill it from the verified findings, compile it with typst into /shared/report/report.pdf and verify the PDF has a page count above zero."
-        run_with_resume "Perform a complete autonomous DFIR investigation of the case artifacts placed in /shared (discover the source artifacts first; existing outputs in /shared/analysis and /shared/report are prior work, not source evidence. Inspect prior outputs and command logs, resume completed work, and rerun a tool only if its output is incomplete or invalid). If prior analyses already exist, FIRST write a findings register and report draft from the verified observations, clearly marking unresolved checks, then complete those checks and refine the draft. Do not spend the whole session reading without persisting conclusions. Follow the dfir-workflow skill end to end: triage, acquisition, per-domain analysis with the installed DFIR toolset, timeline correlation, and systematic cross-validation of every finding (findings-verification skill: no single-tool claims, benign alternatives ruled out). Write all intermediate outputs under /shared/analysis/ (one directory per tool) and log every command with its exact invocation in /shared/analysis/command-log.md so the report is reproducible. Finish by producing the final investigation report: copy /etc/dfir/report-template.typ to /shared/report/report.typ, fill it from the verified findings, and compile it with typst into /shared/report/report.pdf (verify the PDF has a page count above zero).$delegation_rule $long_tools_rule" \
-          "$resume_context Finish the per-domain analysis still missing, then $report_steps $long_tools_rule" 1
+        run_with_resume "''${mission_prefix}Perform a complete autonomous DFIR investigation of the case artifacts placed in /shared (discover the source artifacts first; existing outputs in /shared/analysis and /shared/report are prior work, not source evidence. Inspect prior outputs and command logs, resume completed work, and rerun a tool only if its output is incomplete or invalid). If prior analyses already exist, FIRST write a findings register and report draft from the verified observations, clearly marking unresolved checks, then complete those checks and refine the draft. Do not spend the whole session reading without persisting conclusions. Follow the dfir-workflow skill end to end: triage, acquisition, per-domain analysis with the installed DFIR toolset, timeline correlation, and systematic cross-validation of every finding (findings-verification skill: no single-tool claims, benign alternatives ruled out). Write all intermediate outputs under /shared/analysis/ (one directory per tool) and log every command with its exact invocation in /shared/analysis/command-log.md so the report is reproducible. Finish by producing the final investigation report: copy /etc/dfir/report-template.typ to /shared/report/report.typ, fill it from the verified findings, and compile it with typst into /shared/report/report.pdf (verify the PDF has a page count above zero).$delegation_rule $long_tools_rule" \
+          "$mission_prefix$resume_context Finish the per-domain analysis still missing, then $report_steps $long_tools_rule" 1
         exit $?
       '';
       meta = {

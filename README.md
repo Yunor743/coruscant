@@ -155,6 +155,10 @@ lines tagged with the task id. `CORUSCANT_FOLLOW=0` (in the guest) turns it off.
 [omo 02:52:22] ✓ bash  7 lines, 311 chars
 ```
 
+With `--profile=remote`, every prompt `dfir-autonomous` sends (default,
+custom and resume missions) starts with `mass ulw loop`, omo's keyword for
+its `mass-ulw` (dependency-ordered sub-agents) and `ulw-loop` (goal loop with
+checkpoints) skills.
 With `--profile=remote`, the default mission tells the analyst to delegate:
 it does the triage, then runs the per-domain analyses as parallel sub-agents
 (omo's `mass-ulw` skill, at most 6 at a time), verifies their findings and

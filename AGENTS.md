@@ -197,6 +197,16 @@ Critical decisions baked into the image that you MUST understand before editing:
     (cancelled after 120 s). Without a terminal the print-mode line is used
     unchanged. Test: `python3 tests/dfir-drive.py`; the path through
     `systemd-run --pipe` has not been run in a VM yet.
+  - Keyword prefix (remote profile): every prompt that starts a session -
+    default, custom and resume missions - begins with `mass ulw loop `
+    (`mission_prefix`), omo's keyword for its `mass-ulw` and `ulw-loop`
+    skills (checked: the plugin adds one `omo-mass-ulw:skill-pointer` and one
+    `omo-ulw-loop:skill-pointer` entry, ~700 tokens). Keep it FIRST in the
+    prompt. A rule tells the agent to skip ulw-loop's git worktree/merge
+    steps (`/shared` is not a repository). Never in the local profile: both
+    skills need the workflow/task tools and eval cells its allowlist lacks.
+    The remote retry text says "delegate only checks that are still
+    missing" instead of "do not delegate".
   - Delegation (remote profile, default mission only): omo's own prompt
     delegates "only when the parallelism gain beats spawn and coordination
     overhead", and a strong model ran the whole default mission alone (72
